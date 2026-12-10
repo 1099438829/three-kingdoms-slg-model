@@ -229,5 +229,113 @@ CREATE TABLE IF NOT EXISTS `tb_skill_1` (
     PRIMARY KEY (`id`)
 )ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '技能表';
 
+-- ============================================================================
+-- 以下为「维度觉醒」叙事/短剧/经济/降维玩法新增表（分服表用 _1，多服按 server_id 递增）
+-- ============================================================================
 
+-- 玩家短剧观看_progress
+CREATE TABLE IF NOT EXISTS `tb_drama_progress_1` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `rid` int unsigned NOT NULL COMMENT '角色id',
+    `drama_id` int unsigned NOT NULL COMMENT '短剧集id',
+    `is_unlocked` tinyint NOT NULL DEFAULT 0 COMMENT '是否解锁',
+    `is_watched` tinyint NOT NULL DEFAULT 0 COMMENT '是否观看',
+    `watched_at` timestamp NULL DEFAULT NULL COMMENT '观看时间',
+    `reward_claimed` tinyint NOT NULL DEFAULT 0 COMMENT '奖励是否领取',
+    `unlock_ref_id` int unsigned NOT NULL DEFAULT 0 COMMENT '解锁节点id',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_rid_drama` (`rid`, `drama_id`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '短剧进度表';
+
+-- 玩家故事片段状态机
+CREATE TABLE IF NOT EXISTS `tb_player_storylet_state_1` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `rid` int unsigned NOT NULL,
+    `season_id` int unsigned NOT NULL DEFAULT 1,
+    `storylet_id` int unsigned NOT NULL,
+    `status` tinyint NOT NULL DEFAULT 0 COMMENT '0未触发1已触发2完成3跳过演出',
+    `triggered_at` timestamp NULL DEFAULT NULL,
+    `completed_at` timestamp NULL DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_rid_storylet` (`rid`, `storylet_id`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '叙事片段状态表';
+
+-- 维度钱包（能量/抽卡券/赛季币/加速）
+CREATE TABLE IF NOT EXISTS `tb_wallet_1` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `rid` int unsigned NOT NULL,
+    `energy` int unsigned NOT NULL DEFAULT 0 COMMENT '维度能量',
+    `tickets` int unsigned NOT NULL DEFAULT 0 COMMENT '抽卡券',
+    `season_coin` int unsigned NOT NULL DEFAULT 0 COMMENT '赛季币',
+    `speedup_min` int unsigned NOT NULL DEFAULT 0 COMMENT '加速分钟',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_rid` (`rid`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '维度钱包表';
+
+-- 通用计数器（广告日限额/首充/降维次数等）
+CREATE TABLE IF NOT EXISTS `tb_game_counter_1` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `rid` int unsigned NOT NULL,
+    `scope` varchar(64) NOT NULL COMMENT '计数域',
+    `num` int unsigned NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_rid_scope` (`rid`, `scope`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '通用计数表';
+
+-- 玩家维度阶跃
+CREATE TABLE IF NOT EXISTS `tb_role_dimension_1` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `rid` int unsigned NOT NULL,
+    `dim_lv` int unsigned NOT NULL DEFAULT 0 COMMENT '维度等级',
+    `dim_exp` int unsigned NOT NULL DEFAULT 0 COMMENT '维度经验',
+    `tech_tree` varchar(1024) NOT NULL DEFAULT '[]' COMMENT '科技树JSON',
+    `unlocked_dramas` varchar(512) NOT NULL DEFAULT '[]' COMMENT '已解锁短剧JSON',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_rid` (`rid`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '玩家维度表';
+
+-- 联盟叙事目标
+CREATE TABLE IF NOT EXISTS `tb_alliance_objective_1` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `union_id` int unsigned NOT NULL,
+    `obj_key` varchar(64) NOT NULL,
+    `progress` int unsigned NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_union_obj` (`union_id`, `obj_key`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '联盟叙事目标表';
+
+-- 支付订单（全局表）
+CREATE TABLE IF NOT EXISTS `tb_pay_order` (
+    `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+    `order_no` varchar(64) NOT NULL COMMENT '商户订单号',
+    `rid` int unsigned NOT NULL,
+    `server_id` int unsigned NOT NULL,
+    `product_id` varchar(64) NOT NULL,
+    `channel` varchar(16) NOT NULL,
+    `amount_fen` int unsigned NOT NULL COMMENT '金额分',
+    `status` tinyint NOT NULL DEFAULT 0 COMMENT '0创建1支付2发货3关闭',
+    `trade_no` varchar(64) NOT NULL DEFAULT '',
+    `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `paid_at` timestamp NULL DEFAULT NULL,
+    `deliver_at` timestamp NULL DEFAULT NULL,
+    `notify_raw` text,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_order_no` (`order_no`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '支付订单表';
+
+-- 激励广告发奖流水（token 唯一防重放）
+CREATE TABLE IF NOT EXISTS `tb_ad_reward_log` (
+    `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+    `token` varchar(128) NOT NULL COMMENT '观看凭证',
+    `rid` int unsigned NOT NULL,
+    `placement` varchar(64) NOT NULL,
+    `day` varchar(10) NOT NULL COMMENT 'YYYY-MM-DD',
+    `reward` varchar(512) NOT NULL DEFAULT '',
+    `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_token` (`token`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '广告发奖流水表';
+
+-- 地块维度态列（降维冲击压平，兼容旧库用 ALTER）
+ALTER TABLE `tb_national_map` ADD COLUMN IF NOT EXISTS `dimension_level` tinyint NOT NULL DEFAULT 0 COMMENT '地块维度态1=已压平';
 

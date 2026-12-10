@@ -23,3 +23,6 @@ bin/
 .DS_Store
 *.log
 node_modules/
+
+# WorkBuddy 内部项目数据（记忆/临时）
+.workbuddy-ai/

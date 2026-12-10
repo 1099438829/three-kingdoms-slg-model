@@ -180,6 +180,62 @@ export default class Rok3D extends Component {
                 this.placePrim('box', 120, 70, 6, 70, 230, 0, '#2E6FD8', parent);
                 break;
             }
+            case 'watchtower': { // 高瞭望塔（战地哨塔）
+                this.placePrim('box', 260, 40, 260, 0, 20, 0, '#7a6a4c', parent);          // 基座
+                this.placePrim('cylinder', 150, 620, 150, 0, 330, 0, '#9a8a6a', parent);    // 塔身
+                this.placePrim('box', 320, 40, 320, 0, 660, 0, '#6a5a3c', parent);          // 瞭望台
+                this.placePrim('cone', 360, 160, 360, 0, 760, 0, '#5a4a2a', parent);        // 塔顶
+                this.placePrim('box', 90, 60, 6, 60, 800, 0, blue ? '#3AA6FF' : '#C43A2A', parent); // 旗
+                break;
+            }
+            case 'siege': { // 攻城器械：车架 + 抛臂 + 配重 + 轮
+                this.placePrim('box', 380, 80, 200, 0, 80, 0, '#6a4a2a', parent);           // 车架
+                this.placePrim('box', 60, 480, 60, -120, 300, 0, '#8a6a3c', parent);        // 抛臂
+                this.placePrim('box', 160, 160, 160, 140, 380, 0, '#5a3a22', parent);       // 配重
+                this.placePrim('cylinder', 120, 30, 120, -120, 60, 100, '#3a2a1a', parent); // 轮1
+                this.placePrim('cylinder', 120, 30, 120, -120, 60, -100, '#3a2a1a', parent);// 轮2
+                break;
+            }
+            case 'shrine': { // 圣坛/祭坛：台阶 + 方台 + 光柱
+                this.placePrim('box', 420, 30, 420, 0, 15, 0, '#8a8a8a', parent);           // 台阶
+                this.placePrim('box', 300, 30, 300, 0, 45, 0, '#a0a0a0', parent);           // 二层
+                this.placePrim('box', 160, 140, 160, 0, 130, 0, '#c0c0c0', parent);         // 台体
+                this.placePrim('cylinder', 40, 260, 40, 0, 330, 0, blue ? '#7FDBFF' : '#FFB347', parent); // 光柱
+                break;
+            }
+            case 'bridge': { // 木桥
+                this.placePrim('box', 600, 30, 160, 0, 40, 0, '#8a6a3c', parent);           // 桥面
+                for (const dx of [-240, 0, 240]) {
+                    this.placePrim('box', 30, 120, 200, dx, 100, 0, '#6a4a2a', parent);     // 桥墩
+                }
+                break;
+            }
+            case 'rock': { // 岩石/山石
+                this.placePrim('sphere', 220, 160, 220, 0, 70, 0, '#7a7a72', parent);
+                this.placePrim('sphere', 140, 110, 140, 110, 60, 40, '#8a8a80', parent);
+                this.placePrim('sphere', 120, 90, 120, -90, 50, -30, '#6a6a62', parent);
+                break;
+            }
+            case 'crystal': { // 晶簇资源点
+                this.placePrim('cone', 120, 260, 120, 0, 130, 0, '#7FDBFF', parent);
+                this.placePrim('cone', 90, 180, 90, 80, 90, 40, '#5FC8E8', parent);
+                this.placePrim('cone', 80, 160, 80, -70, 80, -30, '#9FE8FF', parent);
+                break;
+            }
+            case 'campfire': { // 营地火堆
+                this.placePrim('cylinder', 120, 30, 120, 0, 15, 0, '#5a3a22', parent);      // 柴堆
+                this.placePrim('cone', 90, 160, 90, 0, 120, 0, '#FF7A2A', parent);          // 火焰
+                this.placePrim('cone', 50, 100, 50, 0, 180, 0, '#FFD24A', parent);          // 火心
+                break;
+            }
+            case 'pavilion': { // 凉亭/驿站
+                this.placePrim('box', 360, 30, 360, 0, 15, 0, '#9a8a6a', parent);           // 台基
+                for (const [dx, dz] of [[-150,-150],[150,-150],[-150,150],[150,150]]) {
+                    this.placePrim('cylinder', 30, 260, 30, dx, 145, dz, '#6a4a2a', parent); // 柱
+                }
+                this.placePrim('cone', 460, 180, 460, 0, 360, 0, '#5a4a2a', parent);        // 亭顶
+                break;
+            }
         }
         return parent;
     }
@@ -222,7 +278,15 @@ export default class Rok3D extends Component {
     private kindOf(polyId: string): string {
         if (/audience|city-gate|corner|watchtower|que-pillar|shrine|timber|wine-inn|farmhouse|stable|smithy/.test(polyId)) return 'castle';
         if (/wall|palisade|fence/.test(polyId)) return 'wall';
-        if (/signal|drum-tower|beacon/.test(polyId)) return 'tower';
+        if (/signal|drum-tower|beacon|watch-tower|lookout/.test(polyId)) return 'watchtower';
+        if (/siege|catapult|trebuchet|ram/.test(polyId)) return 'siege';
+        if (/shrine|altar|sanctuary|temple/.test(polyId)) return 'shrine';
+        if (/bridge|crossing/.test(polyId)) return 'bridge';
+        if (/rock|boulder|mountain|cliff/.test(polyId)) return 'rock';
+        if (/crystal|gem|ore|mine/.test(polyId)) return 'crystal';
+        if (/campfire|camp|bonfire/.test(polyId)) return 'campfire';
+        if (/pavilion|gazebo|station|post/.test(polyId)) return 'pavilion';
+        if (/tower/.test(polyId)) return 'tower';
         if (/soldier|crossbow|general|strategist|farmer|horse/.test(polyId)) return 'npc';
         if (/tree|bamboo|pine|willow|elm|mulberry|peach|jujube|scholar/.test(polyId)) return 'tree';
         if (/paddy|field/.test(polyId)) return 'field';

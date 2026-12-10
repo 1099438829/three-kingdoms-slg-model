@@ -8,6 +8,7 @@
  */
 import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
 import Rok3D from './Rok3D';
+import DramaPlayer from './DramaPlayer';
 const { ccclass } = _decorator;
 
 const L = 33554432; // UI_2D
@@ -144,6 +145,10 @@ export default class RokMain extends Component {
             this.log('欢迎来到维度觉醒。点击资源点采集，点击野蛮人攻击。');
             this.node.on(Node.EventType.MOUSE_WHEEL, this.onMouseWheel, this);
             (window as any).__ROK__ = this;
+            // 首次进入播放真实短剧引导（已完成则静默跳过）
+            DramaPlayer.showGuide((done) => {
+                if (!done) this.log('引导完成，祝你在维度裂隙中活下去。');
+            });
         });
     }
 
@@ -936,6 +941,7 @@ export default class RokMain extends Component {
             ['btn_activity', '活动', () => this.openModule('activity')],
             ['btn_alliance', '联盟', () => this.openModule('alliance')],
             ['btn_task', '任务', () => this.openModule('task')],
+            ['btn_task', '短剧', () => this.openStorylet()],
         ];
         sideBtns.forEach(([icon, name, cb], i) => {
             const b = this.mk('Side' + i, this.hudRoot, 320, 320 - i * 80, 64, 64);
@@ -1029,6 +1035,12 @@ export default class RokMain extends Component {
     allianceCredits = 0;
     allianceDonations = 0;
     taskClaimed: Record<string, boolean> = {};
+    // ===== 新增玩法：竞技场 / 寻宝 / 世界BOSS / 每日试炼 =====
+    arenaAttempts = 5; arenaRank = 128; arenaWins = 0; arenaClaimed = false;
+    treasureAttempts = 3; treasureLog: string[] = [];
+    bossHp = 100000; bossMaxHp = 100000; bossClaimed = false; bossOpen = true;
+    trialStage = 0; trialClaimed: Record<number, boolean> = {};
+    gameplayTab = 'arena';
 
     closeModule() {
         if (this.modulePanel) { this.modulePanel.destroy(); this.modulePanel = null; }
@@ -1060,12 +1072,91 @@ export default class RokMain extends Component {
                     this.openModule('bag');
                 }, this.bag[k] > 0));
         } else if (kind === 'activity') {
-            this.lab(this.mk('Hint', panel, 0, 185, 510, 110), '本地演示活动：食物达到 50000 可领取一次奖励。\n不接入官方活动日程。', 17);
-            const ready = this.res.food >= 50000;
-            this.moduleAction('Claim', 20, this.activityClaimed ? '演示奖励已领取' : ready ? '领取 100 宝石 + 200 积分' : '食物达到 50000 后解锁', () => {
-                if (this.activityClaimed || !ready) return;
-                this.activityClaimed = true; this.res.gem += 100; this.addPoints(200, '活动'); this.updateRes(); this.log('活动奖励：宝石 +100，积分 +200'); this.openModule('activity');
-            }, ready && !this.activityClaimed);
+            // 活动中心：竞技场 / 寻宝 / 世界BOSS / 每日试炼 / 限时活动
+            const tabs: [string, string][] = [['arena', '竞技场'], ['treasure', '寻宝'], ['boss', '世界BOSS'], ['trial', '每日试炼']];
+            const cur = this.gameplayTab || 'arena';
+            tabs.forEach(([id, name], i) => {
+                const tx = -195 + i * 130;
+                const tb = this.mk('GTab' + i, panel, tx, 195, 122, 46);
+                this.rect(tb, cur === id ? '#2E6FD8' : '#22344A', 255, 10);
+                this.lab(tb, name, 14, cur === id ? '#FFFFFF' : '#8FB0B8');
+                this.btn(tb, () => { this.gameplayTab = id; this.openModule('activity'); });
+            });
+            if (cur === 'arena') {
+                this.lab(this.mk('AH', panel, 0, 150, 510, 60),
+                    `竞技场 · 排名 #${this.arenaRank}   胜场 ${this.arenaWins}\n剩余挑战 ${this.arenaAttempts}/5`, 17);
+                this.moduleAction('Arena', 80, this.arenaAttempts > 0 ? '发起挑战（消耗 1 次）' : '今日次数已用完', () => {
+                    if (this.arenaAttempts <= 0) return;
+                    this.arenaAttempts--;
+                    const win = Math.random() > 0.4;
+                    if (win) { this.arenaWins++; this.arenaRank = Math.max(1, this.arenaRank - 3); this.res.gem += 20; this.addPoints(80, '竞技场'); this.log('竞技场胜利！排名上升，宝石 +20'); }
+                    else { this.arenaRank = Math.min(999, this.arenaRank + 1); this.log('竞技场惜败，排名微降'); }
+                    this.updateRes(); this.openModule('activity');
+                }, this.arenaAttempts > 0);
+                this.moduleAction('ArenaRank', -10, `领取排名奖励（#${this.arenaRank}）`, () => {
+                    if (this.arenaClaimed) return;
+                    this.arenaClaimed = true;
+                    const gem = this.arenaRank <= 50 ? 300 : this.arenaRank <= 200 ? 150 : 60;
+                    this.res.gem += gem; this.updateRes(); this.log(`排名奖励：宝石 +${gem}`); this.openModule('activity');
+                }, !this.arenaClaimed);
+            } else if (cur === 'treasure') {
+                this.lab(this.mk('TH', panel, 0, 150, 510, 60),
+                    `寻宝探秘 · 剩余次数 ${this.treasureAttempts}/3\n消耗 10000 金币，随机获得资源/券/材料`, 17);
+                this.moduleAction('Treasure', 80, this.treasureAttempts > 0 ? (this.res.gold >= 10000 ? '开启寻宝（10000 金币）' : '金币不足 10000') : '今日次数已用完', () => {
+                    if (this.treasureAttempts <= 0 || this.res.gold < 10000) return;
+                    this.treasureAttempts--; this.res.gold -= 10000;
+                    const roll = Math.random();
+                    let msg = '';
+                    if (roll < 0.4) { this.res.gold += 20000; msg = '金币 +20000'; }
+                    else if (roll < 0.7) { this.bag.gold++; this.gachaPity = Math.min(9, this.gachaPity + 1); msg = '招募券 ×1'; }
+                    else if (roll < 0.9) { this.materials.crystal += 5; msg = '晶簇 ×5'; }
+                    else { this.materials.iron += 10; msg = '铁锭 ×10'; }
+                    this.treasureLog.unshift(msg); this.treasureLog = this.treasureLog.slice(0, 3);
+                    this.log(`寻宝获得：${msg}`); this.updateRes(); this.openModule('activity');
+                }, this.treasureAttempts > 0 && this.res.gold >= 10000);
+                this.lab(this.mk('TLog', panel, 0, -20, 510, 90),
+                    '最近寻宝：\n' + (this.treasureLog.length ? this.treasureLog.join('　') : '暂无记录'), 15, '#9FC3D6');
+            } else if (cur === 'boss') {
+                const pct = Math.round(this.bossHp / this.bossMaxHp * 100);
+                this.lab(this.mk('BH', panel, 0, 150, 510, 70),
+                    `世界BOSS·黑曜巨像\n血量 ${this.bossHp}/${this.bossMaxHp}（${pct}%）`, 17);
+                this.moduleAction('BossHit', 80, '发起进攻（造成 8000~15000 伤害）', () => {
+                    if (this.bossHp <= 0) return;
+                    const dmg = 8000 + Math.floor(Math.random() * 7000);
+                    this.bossHp = Math.max(0, this.bossHp - dmg);
+                    this.res.gold += Math.floor(dmg / 100);
+                    this.log(`对BOSS造成 ${dmg} 伤害，金币 +${Math.floor(dmg / 100)}`);
+                    this.updateRes(); this.openModule('activity');
+                }, this.bossHp > 0);
+                this.moduleAction('BossClaim', -10, this.bossHp <= 0 ? (this.bossClaimed ? '奖励已领取' : '领取击杀奖励（宝石 ×500）') : 'BOSS 未击杀', () => {
+                    if (this.bossHp > 0 || this.bossClaimed) return;
+                    this.bossClaimed = true; this.res.gem += 500; this.addPoints(1000, '世界BOSS');
+                    this.updateRes(); this.log('世界BOSS击杀奖励：宝石 +500'); this.openModule('activity');
+                }, this.bossHp <= 0 && !this.bossClaimed);
+            } else {
+                const trials = ['采集试炼：采集 3 次资源', '征战试炼：击败 2 个野蛮人', '守护试炼：治疗 500 伤兵'];
+                this.lab(this.mk('TrH', panel, 0, 150, 510, 50), `每日试炼 · 当前进度 ${this.trialStage}/3`, 17);
+                trials.forEach((t, i) => {
+                    const done = i < this.trialStage;
+                    const claimed = this.trialClaimed[i];
+                    this.moduleAction('Trial' + i, 90 - i * 78,
+                        `${done ? '✓' : '▶'} ${t}   ${claimed ? '已领取' : done ? '领取 50 宝石' : '未完成'}`,
+                        () => {
+                            if (!done || claimed) return;
+                            this.trialClaimed[i] = true; this.res.gem += 50; this.updateRes();
+                            this.log(`试炼奖励：宝石 +50`); this.openModule('activity');
+                        }, done && !claimed);
+                });
+                this.moduleAction('TrialNext', -200, '完成下一项试炼（演示推进）', () => {
+                    if (this.trialStage < 3) { this.trialStage++; this.log(`试炼推进至 ${this.trialStage}/3`); this.openModule('activity'); }
+                }, this.trialStage < 3);
+            }
+            // 限时活动保留原有演示领奖
+            this.moduleAction('Claim', -265, this.activityClaimed ? '限时奖励已领取' : '限时活动：领 100 宝石 + 200 积分', () => {
+                if (this.activityClaimed || this.res.food < 50000) return;
+                this.activityClaimed = true; this.res.gem += 100; this.addPoints(200, '活动'); this.updateRes();
+                this.log('活动奖励：宝石 +100，积分 +200'); this.openModule('activity');
+            }, this.res.food >= 50000 && !this.activityClaimed);
         } else if (kind === 'alliance') {
             this.lab(this.mk('Hint', panel, 0, 195, 510, 110),
                 `联盟：${this.unionName}   旗帜：${this.flags.length}\n个人贡献：${this.allianceCredits}   本局捐献：${this.allianceDonations}/5`, 18);
@@ -1518,28 +1609,11 @@ export default class RokMain extends Component {
         }
     }
 
-    // 右侧 AI 短剧剧情浮层（Storylet，不绘制播放器，预留右侧位置）
+    // 右侧 AI 短剧入口 —— 打开真实视频播放器（章节列表 + 大屏播放 + 领奖）
     storyletPanel: Node = null;
     openStorylet() {
         this.closeModule();
-        if (this.storyletPanel) { this.storyletPanel.destroy(); this.storyletPanel = null; }
-        const sp = this.storyletPanel = this.mk('Storylet', this.hudRoot, 250, 0, 260, 720);
-        this.rect(sp, '#152638', 240, 14);
-        this.animatePanel(sp);
-        this.lab(this.mk('STitle', sp, -30, 330, 180, 34), 'AI短剧·剧情', 19, '#F5C542');
-        const cl = this.mk('SClose', sp, 95, 330, 40, 36);
-        this.rect(cl, '#684744', 255, 8); this.lab(cl, '×', 22);
-        this.btn(cl, () => { this.storyletPanel.destroy(); this.storyletPanel = null; });
-        const portrait = this.mk('Portrait', sp, 0, 140, 130, 170);
-        this.rect(portrait, '#2A3A50', 245, 12);
-        this.lab(this.mk('PName', sp, 0, 205, 120, 26), '盟主·织网者', 14, '#8FB0B8');
-        this.lab(this.mk('SDialog', sp, 0, -60, 220, 240), '【盟主】侦察兵回报：\n前方关卡有敌军集结，\n我们是否立即推进？\n\n（剧情浮层 · 不绘制播放器）', 15, '#EAF6F6');
-        const o1 = this.mk('SOpt1', sp, 0, -250, 200, 48);
-        this.rect(o1, '#3B6F9C', 255, 10); this.lab(o1, '继续剧情', 16);
-        this.btn(o1, () => { this.log('剧情继续（本地演示）'); this.storyletPanel.destroy(); this.storyletPanel = null; });
-        const o2 = this.mk('SOpt2', sp, 0, -310, 200, 48);
-        this.rect(o2, '#5A8A3C', 255, 10); this.lab(o2, '前往目标', 16);
-        this.btn(o2, () => { this.log('前往目标（本地演示）'); this.storyletPanel.destroy(); this.storyletPanel = null; });
+        DramaPlayer.openChapters().catch(() => this.log('短剧播放器加载失败'));
     }
 
     tryBuildFlag(x: number, y: number): boolean {

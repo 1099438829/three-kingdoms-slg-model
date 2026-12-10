@@ -1,0 +1,64 @@
+{
+  "title": "维度觉醒 · 短剧/引导客户端配置",
+  "videoSources": {
+    "note": "视为公开课 CC0 / 公共演示素材，仅用于原型演示；上线可替换为自有短剧 CDN。均已实测支持字节区间(206)。",
+    "primary": [
+      "https://media.w3.org/2010/05/sintel/trailer.mp4",
+      "https://vjs.zencdn.net/v/oceans.mp4",
+      "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4",
+      "https://test-videos.co.uk/vids/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4",
+      "https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4",
+      "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_2MB.mp4",
+      "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+      "https://media.w3.org/2010/05/bunny/movie.mp4"
+    ],
+    "fallback": [
+      "https://cdn.jsdelivr.net/gh/mdn/interactive-examples@main/live-examples/media/cc0-videos/flower.mp4",
+      "https://media.w3.org/2010/05/bunny/trailer.mp4",
+      "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4"
+    ]
+  },
+  "guide": {
+    "version": 1,
+    "pages": [
+      {
+        "id": 1,
+        "title": "裂隙之中，醒来",
+        "video": "https://media.w3.org/2010/05/sintel/trailer.mp4",
+        "subtitle": "七十二次呼吸之后，世界将坍缩成一道缝。",
+        "hint": "点击「继续」观看下一段记忆"
+      },
+      {
+        "id": 2,
+        "title": "扶起观测塔",
+        "video": "https://vjs.zencdn.net/v/oceans.mp4",
+        "subtitle": "塔还歪着。把它扶起来，我才能看清外面。",
+        "hint": "回到主城，升级你的第一座建筑"
+      },
+      {
+        "id": 3,
+        "title": "第一支军队",
+        "video": "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4",
+        "subtitle": "资源点可以采集，野蛮人可以击败。",
+        "hint": "点击地图上的资源点开始采集"
+      },
+      {
+        "id": 4,
+        "title": "降维 · 出击",
+        "video": "https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4",
+        "subtitle": "把三维的敌人，压进二维的沙盘。",
+        "hint": "出征兵种互相克制，善用它"
+      }
+    ]
+  },
+  "chapters": [
+    {"dramaId": 1, "title": "序章·裂隙苏醒", "video": "https://media.w3.org/2010/05/sintel/trailer.mp4", "duration": 52, "lines": ["零：你终于醒了。", "旁白：裂隙在收缩，我们只剩七十二次呼吸。"]},
+    {"dramaId": 2, "title": "第一章·诸国降维", "video": "https://vjs.zencdn.net/v/oceans.mp4", "duration": 46, "lines": ["零：看见那道缝了吗？它不该在那儿。"]},
+    {"dramaId": 3, "title": "第二章·光锥之内", "video": "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4", "duration": 10, "lines": ["铁砧：塔已重建，维度光束稳定。"]},
+    {"dramaId": 4, "title": "第三章·黑曜高地", "video": "https://test-videos.co.uk/vids/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4", "duration": 10, "lines": ["织网者：斥候在裂隙边缘停住了。"]},
+    {"dramaId": 5, "title": "第四章·深海回响", "video": "https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4", "duration": 10, "lines": ["缝合者：缝里挤出来的东西，怕的不是人数。"]},
+    {"dramaId": 6, "title": "第五章·千古一帝", "video": "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_2MB.mp4", "duration": 10, "lines": ["旁白：千古一帝，降维而来。"]},
+    {"dramaId": 7, "title": "第六章·维度裂隙", "video": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4", "duration": 5, "lines": ["零：进去。别带太多人。"]},
+    {"dramaId": 8, "title": "终章·奇点归零", "video": "https://media.w3.org/2010/05/bunny/movie.mp4", "duration": 33, "lines": ["零：七十二次呼吸，用完之前，结束它。"]}
+  ]
+}

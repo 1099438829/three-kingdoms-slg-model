@@ -35,7 +35,7 @@ type dimension struct {
 
 func (this *dimension) Load() {
 	jsonDir := config.File.MustValue("logic", "json_data", "../data/conf/")
-	fileName := path.Join(jsonDir, "dimension", "dimension.json")
+	fileName := path.Join(jsonDir, "dimension.json")
 	jdata, err := ioutil.ReadFile(fileName)
 	if err != nil {
 		log.DefaultLog.Error("dimension load file error",

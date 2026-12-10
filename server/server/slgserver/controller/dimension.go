@@ -73,8 +73,8 @@ func (this *Dimension) upgrade(req *net.WsMsgReq, rsp *net.WsMsgRsp) {
 		rspObj.MultBoost = cfg.MultBoost
 	}
 
-	// TODO: 升维解锁短剧（调用 dramaMgr 解锁 stageType=3 的短剧）
-	rspObj.DramaIds = make([]int, 0)
+	// 升维解锁 stageType=3 的短剧（维度阶跃剧情）
+	rspObj.DramaIds = mgr.DramaMgr.OnStageCompleted(role.RId, mgr.StageDimUp, newLv)
 }
 
 // addExp 增加维度经验（占领/战斗胜利后由 war 逻辑内部调用，这里暴露测试接口）

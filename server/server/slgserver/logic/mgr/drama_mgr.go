@@ -117,10 +117,16 @@ func (this *dramaMgr) ClaimWatchReward(rid, dramaId, watchDuration int) (bool, *
 		DimEnergy:    cfg.DimEnergy,
 	}
 
-	// TODO: 实际发奖，接入 RResMgr（资源）与 DMgr（能量）：
-	//   mgr.RResMgr.TryAddWood(rid, cfg.ResWood) ...
-	//   mgr.DMgr.AddExp(rid, cfg.DimEnergy)
-	//   抽卡券走背包/资源
+	// 实际发奖：资源走原 RoleRes，维度能量/抽卡券/加速走统一钱包。
+	// 钱包 Grant 一次领取 energy(维度能量) / tickets(抽卡券) / seasonCoin / speedupMin / gold。
+	if res, ok := RResMgr.Get(rid); ok {
+		res.Wood += cfg.ResWood
+		res.Stone += cfg.ResStone
+		res.Grain += cfg.ResGrain
+		res.Gold += cfg.ResGold
+		res.SyncExecute()
+	}
+	WalletMgr.Grant(rid, cfg.DimEnergy, cfg.GachaTickets, 0, cfg.SpeedupMin, 0)
 
 	// 标记已看已领
 	d.MarkWatched()

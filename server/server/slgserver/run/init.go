@@ -9,10 +9,14 @@ import (
 	"slgserver/server/slgserver/logic/mgr"
 	"slgserver/server/slgserver/model"
 	"slgserver/server/slgserver/static_conf"
+	"slgserver/server/slgserver/static_conf/dimension"
+	"slgserver/server/slgserver/static_conf/drama"
+	"slgserver/server/slgserver/static_conf/economy"
 	"slgserver/server/slgserver/static_conf/facility"
 	"slgserver/server/slgserver/static_conf/general"
 	"slgserver/server/slgserver/static_conf/npc"
 	"slgserver/server/slgserver/static_conf/skill"
+	"slgserver/server/slgserver/static_conf/storylet"
 )
 
 var MyRouter = &net.Router{}
@@ -29,6 +33,11 @@ func Init() {
 	skill.Skill.Load()
 	general.General.Load()
 	npc.Cfg.Load()
+	// 叙事/短剧/经济/维度配置（新增玩法依赖）
+	drama.Drama.Load()
+	storylet.Storylet.Load()
+	economy.Conf.Load()
+	dimension.Dimension.Load()
 
 	serverId := config.File.MustInt("logic", "server_id", 1)
 	model.ServerId = serverId
@@ -64,4 +73,12 @@ func initRouter() {
 	controller.DefaultCoalition.InitRouter(MyRouter)
 	controller.DefaultInterior.InitRouter(MyRouter)
 	controller.DefaultSkill.InitRouter(MyRouter)
+	// 新增玩法控制器（此前已实现但从未注册，导致客户端请求无路由）
+	controller.DefaultDimension.InitRouter(MyRouter)
+	controller.DefaultDimensionAction.InitRouter(MyRouter)
+	controller.DefaultRegionAction.InitRouter(MyRouter)
+	controller.DefaultGameAction.InitRouter(MyRouter)
+	controller.DefaultDrama.InitRouter(MyRouter)
+	controller.DefaultStorylet.InitRouter(MyRouter)
+	controller.DefaultEconomy.InitRouter(MyRouter)
 }
