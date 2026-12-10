@@ -1,0 +1,131 @@
+{
+  "ver": "2.3.13",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "e00731a7-5a58-4d9a-af0d-59674b561f6e",
+  "files": [],
+  "subMetas": {
+    "82371": {
+      "importer": "gltf-mesh",
+      "uuid": "e00731a7-5a58-4d9a-af0d-59674b561f6e@82371",
+      "displayName": "",
+      "id": "82371",
+      "name": "UnnamedMesh-1.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 18
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "057cb": {
+      "importer": "gltf-mesh",
+      "uuid": "e00731a7-5a58-4d9a-af0d-59674b561f6e@057cb",
+      "displayName": "",
+      "id": "057cb",
+      "name": "UnnamedMesh-0.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 3527
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d114a": {
+      "importer": "gltf-mesh",
+      "uuid": "e00731a7-5a58-4d9a-af0d-59674b561f6e@d114a",
+      "displayName": "",
+      "id": "d114a",
+      "name": "UnnamedMesh-2.mesh",
+      "userData": {
+        "gltfIndex": 2,
+        "triangleCount": 18
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f7779": {
+      "importer": "gltf-material",
+      "uuid": "e00731a7-5a58-4d9a-af0d-59674b561f6e@f7779",
+      "displayName": "",
+      "id": "f7779",
+      "name": "UnnamedMaterial.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "edc28": {
+      "importer": "gltf-scene",
+      "uuid": "e00731a7-5a58-4d9a-af0d-59674b561f6e@edc28",
+      "displayName": "",
+      "id": "edc28",
+      "name": "courtyard-residence-342ac2.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "e00731a7-5a58-4d9a-af0d-59674b561f6e@057cb",
+        "e00731a7-5a58-4d9a-af0d-59674b561f6e@82371",
+        "e00731a7-5a58-4d9a-af0d-59674b561f6e@d114a"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "e00731a7-5a58-4d9a-af0d-59674b561f6e@f7779"
+      ],
+      "scenes": [
+        "e00731a7-5a58-4d9a-af0d-59674b561f6e@edc28"
+      ]
+    }
+  }
+}

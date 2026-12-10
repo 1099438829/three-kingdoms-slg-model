@@ -1,0 +1,42 @@
+{
+  "flag": {
+    "cost_gold": 20000,
+    "cost_union_honor": 500,
+    "build_time_sec": 300,
+    "durability_base": 10000,
+    "max_active_flags_base": 3,
+    "required_role": "R4",
+    "connect_rule": "must_touch_existing_territory",
+    "territory_radius_px": 96,
+    "prefab": "union/UnionFlag"
+  },
+  "fortress": {
+    "cost_gold": 50000,
+    "cost_union_honor": 2000,
+    "build_time_sec": 1800,
+    "defense_bonus": 0.15,
+    "durability_base": 50000,
+    "required_role": "R4",
+    "max_per_union": 2,
+    "prefab": "union/UnionFortress"
+  },
+  "resource_field": {
+    "types": ["food", "wood", "stone", "gold"],
+    "cost_union_honor": 800,
+    "build_time_sec": 600,
+    "yield_per_hour": 2000,
+    "require_flag_connected": true,
+    "prefab": "union/UnionField"
+  },
+  "territory_bonus": {
+    "gathering_speed": 0.10,
+    "healing_speed": 0.10,
+    "resource_yield": 0.05
+  },
+  "tech": [
+    {"id": "tech_architecture", "name": "建筑学", "effect": "flag_cost_-10%_per_level", "max_level": 5, "cost_union_honor_per_level": [1000, 2000, 4000, 8000, 16000]},
+    {"id": "tech_flag_capacity", "name": "旗帜数量", "effect": "max_flags_+1_per_level", "max_level": 3, "cost_union_honor_per_level": [3000, 6000, 12000]}
+  ],
+  "overlay": {"color_self": "#2E6FD8", "color_enemy": "#C43A2A", "opacity": 0.12, "mask_node": "MapExtensionLayer/TerritoryMask"},
+  "roles": {"R1": 1, "R2": 2, "R3": 3, "R4": 4, "R5": 5}
+}

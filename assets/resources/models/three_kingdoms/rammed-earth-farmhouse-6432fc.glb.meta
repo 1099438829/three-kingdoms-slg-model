@@ -1,0 +1,112 @@
+{
+  "ver": "2.3.13",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "dd202a17-4d19-4ea9-a1c2-d670ac43edee",
+  "files": [],
+  "subMetas": {
+    "82371": {
+      "importer": "gltf-mesh",
+      "uuid": "dd202a17-4d19-4ea9-a1c2-d670ac43edee@82371",
+      "displayName": "",
+      "id": "82371",
+      "name": "UnnamedMesh-1.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 72
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "057cb": {
+      "importer": "gltf-mesh",
+      "uuid": "dd202a17-4d19-4ea9-a1c2-d670ac43edee@057cb",
+      "displayName": "",
+      "id": "057cb",
+      "name": "UnnamedMesh-0.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 3151
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f7779": {
+      "importer": "gltf-material",
+      "uuid": "dd202a17-4d19-4ea9-a1c2-d670ac43edee@f7779",
+      "displayName": "",
+      "id": "f7779",
+      "name": "UnnamedMaterial.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "0b6d7": {
+      "importer": "gltf-scene",
+      "uuid": "dd202a17-4d19-4ea9-a1c2-d670ac43edee@0b6d7",
+      "displayName": "",
+      "id": "0b6d7",
+      "name": "rammed-earth-farmhouse-6432fc.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "dd202a17-4d19-4ea9-a1c2-d670ac43edee@057cb",
+        "dd202a17-4d19-4ea9-a1c2-d670ac43edee@82371"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "dd202a17-4d19-4ea9-a1c2-d670ac43edee@f7779"
+      ],
+      "scenes": [
+        "dd202a17-4d19-4ea9-a1c2-d670ac43edee@0b6d7"
+      ]
+    }
+  }
+}

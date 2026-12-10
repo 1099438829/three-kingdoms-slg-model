@@ -1,0 +1,229 @@
+{
+  "ver": "2.3.13",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "a8b31185-93f2-4329-a39e-5ed850a704ff",
+  "files": [
+    "__original-animation-0.cconb"
+  ],
+  "subMetas": {
+    "82371": {
+      "importer": "gltf-mesh",
+      "uuid": "a8b31185-93f2-4329-a39e-5ed850a704ff@82371",
+      "displayName": "",
+      "id": "82371",
+      "name": "UnnamedMesh-1.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 135
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "057cb": {
+      "importer": "gltf-mesh",
+      "uuid": "a8b31185-93f2-4329-a39e-5ed850a704ff@057cb",
+      "displayName": "",
+      "id": "057cb",
+      "name": "UnnamedMesh-0.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 20
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d114a": {
+      "importer": "gltf-mesh",
+      "uuid": "a8b31185-93f2-4329-a39e-5ed850a704ff@d114a",
+      "displayName": "",
+      "id": "d114a",
+      "name": "UnnamedMesh-2.mesh",
+      "userData": {
+        "gltfIndex": 2,
+        "triangleCount": 135
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "0ae4f": {
+      "importer": "gltf-mesh",
+      "uuid": "a8b31185-93f2-4329-a39e-5ed850a704ff@0ae4f",
+      "displayName": "",
+      "id": "0ae4f",
+      "name": "UnnamedMesh-3.mesh",
+      "userData": {
+        "gltfIndex": 3,
+        "triangleCount": 135
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "28dc9": {
+      "importer": "gltf-mesh",
+      "uuid": "a8b31185-93f2-4329-a39e-5ed850a704ff@28dc9",
+      "displayName": "",
+      "id": "28dc9",
+      "name": "UnnamedMesh-4.mesh",
+      "userData": {
+        "gltfIndex": 4,
+        "triangleCount": 135
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3585a": {
+      "importer": "gltf-mesh",
+      "uuid": "a8b31185-93f2-4329-a39e-5ed850a704ff@3585a",
+      "displayName": "",
+      "id": "3585a",
+      "name": "UnnamedMesh-5.mesh",
+      "userData": {
+        "gltfIndex": 5,
+        "triangleCount": 135
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3aee1": {
+      "importer": "gltf-animation",
+      "uuid": "a8b31185-93f2-4329-a39e-5ed850a704ff@3aee1",
+      "displayName": "",
+      "id": "3aee1",
+      "name": "tick.animation",
+      "userData": {
+        "gltfIndex": 0,
+        "wrapMode": 2,
+        "sample": 30,
+        "span": {
+          "from": 0,
+          "to": 44
+        },
+        "events": []
+      },
+      "ver": "1.0.17",
+      "imported": true,
+      "files": [
+        ".cconb"
+      ],
+      "subMetas": {}
+    },
+    "f7779": {
+      "importer": "gltf-material",
+      "uuid": "a8b31185-93f2-4329-a39e-5ed850a704ff@f7779",
+      "displayName": "",
+      "id": "f7779",
+      "name": "UnnamedMaterial.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "a8f6d": {
+      "importer": "gltf-scene",
+      "uuid": "a8b31185-93f2-4329-a39e-5ed850a704ff@a8f6d",
+      "displayName": "",
+      "id": "a8f6d",
+      "name": "terraced-rice-paddy-tile-abc89a.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "animationImportSettings": [
+      {
+        "name": "tick",
+        "duration": 44,
+        "fps": 30,
+        "splits": [
+          {
+            "name": "tick",
+            "from": 0,
+            "to": 44,
+            "wrapMode": 2,
+            "previousId": "3aee1"
+          }
+        ]
+      }
+    ],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "a8b31185-93f2-4329-a39e-5ed850a704ff@057cb",
+        "a8b31185-93f2-4329-a39e-5ed850a704ff@82371",
+        "a8b31185-93f2-4329-a39e-5ed850a704ff@d114a",
+        "a8b31185-93f2-4329-a39e-5ed850a704ff@0ae4f",
+        "a8b31185-93f2-4329-a39e-5ed850a704ff@28dc9",
+        "a8b31185-93f2-4329-a39e-5ed850a704ff@3585a"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "a8b31185-93f2-4329-a39e-5ed850a704ff@f7779"
+      ],
+      "scenes": [
+        "a8b31185-93f2-4329-a39e-5ed850a704ff@a8f6d"
+      ]
+    }
+  }
+}

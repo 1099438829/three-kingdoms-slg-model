@@ -1,0 +1,93 @@
+{
+  "ver": "2.3.13",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "b2ea2a6e-af3d-443c-9de4-2c3aba231646",
+  "files": [],
+  "subMetas": {
+    "bcca5": {
+      "importer": "gltf-mesh",
+      "uuid": "b2ea2a6e-af3d-443c-9de4-2c3aba231646@bcca5",
+      "displayName": "",
+      "id": "bcca5",
+      "name": "UnnamedMesh.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 2630
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f7779": {
+      "importer": "gltf-material",
+      "uuid": "b2ea2a6e-af3d-443c-9de4-2c3aba231646@f7779",
+      "displayName": "",
+      "id": "f7779",
+      "name": "UnnamedMaterial.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "05e6c": {
+      "importer": "gltf-scene",
+      "uuid": "b2ea2a6e-af3d-443c-9de4-2c3aba231646@05e6c",
+      "displayName": "",
+      "id": "05e6c",
+      "name": "wall-watchtower-721547.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "b2ea2a6e-af3d-443c-9de4-2c3aba231646@bcca5"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "b2ea2a6e-af3d-443c-9de4-2c3aba231646@f7779"
+      ],
+      "scenes": [
+        "b2ea2a6e-af3d-443c-9de4-2c3aba231646@05e6c"
+      ]
+    }
+  }
+}

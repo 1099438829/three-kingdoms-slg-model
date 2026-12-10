@@ -1,0 +1,131 @@
+{
+  "ver": "2.3.13",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "2d0fcd7c-28bf-4131-98a6-dd54fbf66388",
+  "files": [],
+  "subMetas": {
+    "82371": {
+      "importer": "gltf-mesh",
+      "uuid": "2d0fcd7c-28bf-4131-98a6-dd54fbf66388@82371",
+      "displayName": "",
+      "id": "82371",
+      "name": "UnnamedMesh-1.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 42
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "057cb": {
+      "importer": "gltf-mesh",
+      "uuid": "2d0fcd7c-28bf-4131-98a6-dd54fbf66388@057cb",
+      "displayName": "",
+      "id": "057cb",
+      "name": "UnnamedMesh-0.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 4194
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d114a": {
+      "importer": "gltf-mesh",
+      "uuid": "2d0fcd7c-28bf-4131-98a6-dd54fbf66388@d114a",
+      "displayName": "",
+      "id": "d114a",
+      "name": "UnnamedMesh-2.mesh",
+      "userData": {
+        "gltfIndex": 2,
+        "triangleCount": 42
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f7779": {
+      "importer": "gltf-material",
+      "uuid": "2d0fcd7c-28bf-4131-98a6-dd54fbf66388@f7779",
+      "displayName": "",
+      "id": "f7779",
+      "name": "UnnamedMaterial.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "a794d": {
+      "importer": "gltf-scene",
+      "uuid": "2d0fcd7c-28bf-4131-98a6-dd54fbf66388@a794d",
+      "displayName": "",
+      "id": "a794d",
+      "name": "timber-tower-house-494243.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "2d0fcd7c-28bf-4131-98a6-dd54fbf66388@057cb",
+        "2d0fcd7c-28bf-4131-98a6-dd54fbf66388@82371",
+        "2d0fcd7c-28bf-4131-98a6-dd54fbf66388@d114a"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "2d0fcd7c-28bf-4131-98a6-dd54fbf66388@f7779"
+      ],
+      "scenes": [
+        "2d0fcd7c-28bf-4131-98a6-dd54fbf66388@a794d"
+      ]
+    }
+  }
+}

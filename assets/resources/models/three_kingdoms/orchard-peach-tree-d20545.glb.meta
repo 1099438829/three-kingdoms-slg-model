@@ -1,0 +1,248 @@
+{
+  "ver": "2.3.13",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75",
+  "files": [
+    "__original-animation-0.cconb"
+  ],
+  "subMetas": {
+    "82371": {
+      "importer": "gltf-mesh",
+      "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75@82371",
+      "displayName": "",
+      "id": "82371",
+      "name": "UnnamedMesh-1.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 685
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "057cb": {
+      "importer": "gltf-mesh",
+      "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75@057cb",
+      "displayName": "",
+      "id": "057cb",
+      "name": "UnnamedMesh-0.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 168
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d114a": {
+      "importer": "gltf-mesh",
+      "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75@d114a",
+      "displayName": "",
+      "id": "d114a",
+      "name": "UnnamedMesh-2.mesh",
+      "userData": {
+        "gltfIndex": 2,
+        "triangleCount": 635
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "0ae4f": {
+      "importer": "gltf-mesh",
+      "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75@0ae4f",
+      "displayName": "",
+      "id": "0ae4f",
+      "name": "UnnamedMesh-3.mesh",
+      "userData": {
+        "gltfIndex": 3,
+        "triangleCount": 675
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "28dc9": {
+      "importer": "gltf-mesh",
+      "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75@28dc9",
+      "displayName": "",
+      "id": "28dc9",
+      "name": "UnnamedMesh-4.mesh",
+      "userData": {
+        "gltfIndex": 4,
+        "triangleCount": 735
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3585a": {
+      "importer": "gltf-mesh",
+      "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75@3585a",
+      "displayName": "",
+      "id": "3585a",
+      "name": "UnnamedMesh-5.mesh",
+      "userData": {
+        "gltfIndex": 5,
+        "triangleCount": 715
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "230b5": {
+      "importer": "gltf-mesh",
+      "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75@230b5",
+      "displayName": "",
+      "id": "230b5",
+      "name": "UnnamedMesh-6.mesh",
+      "userData": {
+        "gltfIndex": 6,
+        "triangleCount": 765
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3aee1": {
+      "importer": "gltf-animation",
+      "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75@3aee1",
+      "displayName": "",
+      "id": "3aee1",
+      "name": "tick.animation",
+      "userData": {
+        "gltfIndex": 0,
+        "wrapMode": 2,
+        "sample": 30,
+        "span": {
+          "from": 0,
+          "to": 548
+        },
+        "events": []
+      },
+      "ver": "1.0.17",
+      "imported": true,
+      "files": [
+        ".cconb"
+      ],
+      "subMetas": {}
+    },
+    "f7779": {
+      "importer": "gltf-material",
+      "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75@f7779",
+      "displayName": "",
+      "id": "f7779",
+      "name": "UnnamedMaterial.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "92d83": {
+      "importer": "gltf-scene",
+      "uuid": "d784457e-587f-44d9-94a7-c2a0dfcfab75@92d83",
+      "displayName": "",
+      "id": "92d83",
+      "name": "orchard-peach-tree-d20545.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "animationImportSettings": [
+      {
+        "name": "tick",
+        "duration": 548,
+        "fps": 30,
+        "splits": [
+          {
+            "name": "tick",
+            "from": 0,
+            "to": 548,
+            "wrapMode": 2,
+            "previousId": "3aee1"
+          }
+        ]
+      }
+    ],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "d784457e-587f-44d9-94a7-c2a0dfcfab75@057cb",
+        "d784457e-587f-44d9-94a7-c2a0dfcfab75@82371",
+        "d784457e-587f-44d9-94a7-c2a0dfcfab75@d114a",
+        "d784457e-587f-44d9-94a7-c2a0dfcfab75@0ae4f",
+        "d784457e-587f-44d9-94a7-c2a0dfcfab75@28dc9",
+        "d784457e-587f-44d9-94a7-c2a0dfcfab75@3585a",
+        "d784457e-587f-44d9-94a7-c2a0dfcfab75@230b5"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "d784457e-587f-44d9-94a7-c2a0dfcfab75@f7779"
+      ],
+      "scenes": [
+        "d784457e-587f-44d9-94a7-c2a0dfcfab75@92d83"
+      ]
+    }
+  }
+}

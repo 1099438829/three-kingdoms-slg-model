@@ -1,0 +1,24 @@
+{
+  "scene_uuid": "f38d5c33-5726-4396-b5bb-84d040de1061",
+  "vm_comp_idx": 9,
+  "rok_uuid": {
+    "iso_academy": "d0d1d568-17e4-4f52-919a-bb436ffb0383",
+    "iso_alliance": "c81bd99c-ad75-4250-83a6-b6a7355ff964",
+    "iso_barracks": "4f51bc46-fff5-4eae-a2bc-1e353cc69779",
+    "iso_farm": "8fef23d2-9a7f-4d1d-8887-86f08597da00",
+    "iso_forge": "ec99e8c9-d6c2-4840-998d-9a0b8fbe0969",
+    "iso_gold": "2c7b8a80-b657-47a1-9b98-8e44268ee0a9",
+    "iso_hall": "4e73cd1f-97cf-41ad-8232-b776f206b60a",
+    "iso_lumber": "457cbde4-876e-4387-b8ae-3ad0efbc0a81",
+    "iso_quarry": "1e128821-ac52-4ba5-84ef-81f186824fa1",
+    "lord_avatar": "013de846-6cdc-4e69-acda-5ee8b2fd2d47",
+    "map_barbarian": "c6eaa168-a13c-4604-a908-481cb96fe594",
+    "map_flag": "307ce4bc-ad6e-4b84-a5eb-1fe257a837ef",
+    "map_pass": "d01a94f7-ec38-4371-af7a-2334bd9a6a9f",
+    "map_res_food": "e52d37f5-69be-4e54-90ea-e477e8d3574f",
+    "map_res_gold": "829cc855-5be3-48a6-ad7e-fa7e3fe7fd8e",
+    "map_res_stone": "b7d87119-db0a-4db5-b440-5bb132dc5193",
+    "map_res_wood": "ba5b82c7-b57c-4c95-acaa-b16fd1047f9a",
+    "map_sanctuary": "0255b382-c427-4aca-8c31-c55f7dd120d2"
+  }
+}

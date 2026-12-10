@@ -1,0 +1,169 @@
+{
+  "ver": "2.3.13",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "181efc5d-6ea8-46df-ae29-de0d6fae1d5e",
+  "files": [],
+  "subMetas": {
+    "82371": {
+      "importer": "gltf-mesh",
+      "uuid": "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@82371",
+      "displayName": "",
+      "id": "82371",
+      "name": "UnnamedMesh-1.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 52
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "057cb": {
+      "importer": "gltf-mesh",
+      "uuid": "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@057cb",
+      "displayName": "",
+      "id": "057cb",
+      "name": "UnnamedMesh-0.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 2699
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d114a": {
+      "importer": "gltf-mesh",
+      "uuid": "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@d114a",
+      "displayName": "",
+      "id": "d114a",
+      "name": "UnnamedMesh-2.mesh",
+      "userData": {
+        "gltfIndex": 2,
+        "triangleCount": 52
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "0ae4f": {
+      "importer": "gltf-mesh",
+      "uuid": "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@0ae4f",
+      "displayName": "",
+      "id": "0ae4f",
+      "name": "UnnamedMesh-3.mesh",
+      "userData": {
+        "gltfIndex": 3,
+        "triangleCount": 52
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "28dc9": {
+      "importer": "gltf-mesh",
+      "uuid": "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@28dc9",
+      "displayName": "",
+      "id": "28dc9",
+      "name": "UnnamedMesh-4.mesh",
+      "userData": {
+        "gltfIndex": 4,
+        "triangleCount": 52
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f7779": {
+      "importer": "gltf-material",
+      "uuid": "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@f7779",
+      "displayName": "",
+      "id": "f7779",
+      "name": "UnnamedMaterial.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "592e9": {
+      "importer": "gltf-scene",
+      "uuid": "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@592e9",
+      "displayName": "",
+      "id": "592e9",
+      "name": "stable-57d8b1.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@057cb",
+        "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@82371",
+        "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@d114a",
+        "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@0ae4f",
+        "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@28dc9"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@f7779"
+      ],
+      "scenes": [
+        "181efc5d-6ea8-46df-ae29-de0d6fae1d5e@592e9"
+      ]
+    }
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "ver": "2.3.13",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "8993303d-50d0-45b7-840d-987294cc6447",
+  "files": [],
+  "subMetas": {
+    "bcca5": {
+      "importer": "gltf-mesh",
+      "uuid": "8993303d-50d0-45b7-840d-987294cc6447@bcca5",
+      "displayName": "",
+      "id": "bcca5",
+      "name": "UnnamedMesh.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 2828
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f7779": {
+      "importer": "gltf-material",
+      "uuid": "8993303d-50d0-45b7-840d-987294cc6447@f7779",
+      "displayName": "",
+      "id": "f7779",
+      "name": "UnnamedMaterial.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "5d72f": {
+      "importer": "gltf-scene",
+      "uuid": "8993303d-50d0-45b7-840d-987294cc6447@5d72f",
+      "displayName": "",
+      "id": "5d72f",
+      "name": "que-pillar-tower-40d7f3.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "8993303d-50d0-45b7-840d-987294cc6447@bcca5"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "8993303d-50d0-45b7-840d-987294cc6447@f7779"
+      ],
+      "scenes": [
+        "8993303d-50d0-45b7-840d-987294cc6447@5d72f"
+      ]
+    }
+  }
+}

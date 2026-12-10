@@ -1,0 +1,153 @@
+{
+  "ver": "2.3.13",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "40b1ed5e-ab7f-4473-a636-574636030edf",
+  "files": [
+    "__original-animation-0.cconb"
+  ],
+  "subMetas": {
+    "82371": {
+      "importer": "gltf-mesh",
+      "uuid": "40b1ed5e-ab7f-4473-a636-574636030edf@82371",
+      "displayName": "",
+      "id": "82371",
+      "name": "UnnamedMesh-1.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 1163
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "057cb": {
+      "importer": "gltf-mesh",
+      "uuid": "40b1ed5e-ab7f-4473-a636-574636030edf@057cb",
+      "displayName": "",
+      "id": "057cb",
+      "name": "UnnamedMesh-0.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 56
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3aee1": {
+      "importer": "gltf-animation",
+      "uuid": "40b1ed5e-ab7f-4473-a636-574636030edf@3aee1",
+      "displayName": "",
+      "id": "3aee1",
+      "name": "tick.animation",
+      "userData": {
+        "gltfIndex": 0,
+        "wrapMode": 2,
+        "sample": 30,
+        "span": {
+          "from": 0,
+          "to": 44
+        },
+        "events": []
+      },
+      "ver": "1.0.17",
+      "imported": true,
+      "files": [
+        ".cconb"
+      ],
+      "subMetas": {}
+    },
+    "f7779": {
+      "importer": "gltf-material",
+      "uuid": "40b1ed5e-ab7f-4473-a636-574636030edf@f7779",
+      "displayName": "",
+      "id": "f7779",
+      "name": "UnnamedMaterial.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "a0ddf": {
+      "importer": "gltf-scene",
+      "uuid": "40b1ed5e-ab7f-4473-a636-574636030edf@a0ddf",
+      "displayName": "",
+      "id": "a0ddf",
+      "name": "mulberry-tree-032f4e.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "animationImportSettings": [
+      {
+        "name": "tick",
+        "duration": 44,
+        "fps": 30,
+        "splits": [
+          {
+            "name": "tick",
+            "from": 0,
+            "to": 44,
+            "wrapMode": 2,
+            "previousId": "3aee1"
+          }
+        ]
+      }
+    ],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "40b1ed5e-ab7f-4473-a636-574636030edf@057cb",
+        "40b1ed5e-ab7f-4473-a636-574636030edf@82371"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "40b1ed5e-ab7f-4473-a636-574636030edf@f7779"
+      ],
+      "scenes": [
+        "40b1ed5e-ab7f-4473-a636-574636030edf@a0ddf"
+      ]
+    }
+  }
+}

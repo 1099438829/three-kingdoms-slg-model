@@ -1,0 +1,25 @@
+# 本地敏感配置（使用 env.ini.example 模板）
+server/data/conf/env.ini
+
+# Cocos Creator 构建缓存
+build/
+library/
+temp/
+local/
+native/engine/
+profiles/
+settings/
+
+# Go 构建产物
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+bin/
+
+# 通用
+.DS_Store
+*.log
+node_modules/

@@ -1,0 +1,40 @@
+{
+  "items": [
+    {"id": "item_speedup_general", "name": "通用加速", "type": "consumable", "icon": "item/item_speedup_general", "stackable": true, "max_stack": 999, "quality": 2, "effect": {"type": "speedup", "scope": "all", "seconds": 300}},
+    {"id": "item_speedup_build", "name": "建筑加速", "type": "consumable", "icon": "item/item_speedup_build", "stackable": true, "max_stack": 999, "quality": 2, "effect": {"type": "speedup", "scope": "build", "seconds": 600}},
+    {"id": "item_speedup_research", "name": "科研加速", "type": "consumable", "icon": "item/item_speedup_research", "stackable": true, "max_stack": 999, "quality": 2, "effect": {"type": "speedup", "scope": "research", "seconds": 600}},
+    {"id": "item_speedup_train", "name": "训练加速", "type": "consumable", "icon": "item/item_speedup_train", "stackable": true, "max_stack": 999, "quality": 2, "effect": {"type": "speedup", "scope": "train", "seconds": 600}},
+    {"id": "item_speedup_heal", "name": "治疗加速", "type": "consumable", "icon": "item/item_speedup_heal", "stackable": true, "max_stack": 999, "quality": 2, "effect": {"type": "speedup", "scope": "heal", "seconds": 600}},
+    {"id": "item_shield", "name": "和平护盾", "type": "consumable", "icon": "item/item_shield", "stackable": true, "max_stack": 50, "quality": 3, "effect": {"type": "shield", "scope": "city", "seconds": 28800}},
+    {"id": "item_teleport_random", "name": "随机迁城", "type": "consumable", "icon": "item/item_teleport_random", "stackable": true, "max_stack": 20, "quality": 2, "effect": {"type": "teleport", "scope": "random"}},
+    {"id": "item_teleport_target", "name": "定点迁城", "type": "consumable", "icon": "item/item_teleport_target", "stackable": true, "max_stack": 20, "quality": 4, "effect": {"type": "teleport", "scope": "target"}},
+    {"id": "item_teleport_territory", "name": "领土迁城", "type": "consumable", "icon": "item/item_teleport_territory", "stackable": true, "max_stack": 20, "quality": 3, "effect": {"type": "teleport", "scope": "union_territory", "require_connected": true}},
+    {"id": "item_gather_boost", "name": "采集加成", "type": "consumable", "icon": "item/item_gather_boost", "stackable": true, "max_stack": 99, "quality": 2, "effect": {"type": "buff", "stat": "gathering_speed", "value": 0.5, "seconds": 43200}},
+    {"id": "item_attack_boost", "name": "攻击加成", "type": "consumable", "icon": "item/item_attack_boost", "stackable": true, "max_stack": 99, "quality": 3, "effect": {"type": "buff", "stat": "attack_percent", "value": 0.1, "seconds": 43200}},
+    {"id": "item_book_knowledge", "name": "知识之书", "type": "consumable", "icon": "item/item_book_knowledge", "stackable": true, "max_stack": 999, "quality": 2, "effect": {"type": "general_exp", "value": 1000}},
+    {"id": "mat_iron", "name": "铁锭", "type": "material", "icon": "item/mat_iron", "stackable": true, "max_stack": 9999, "quality": 1},
+    {"id": "mat_leather", "name": "皮革", "type": "material", "icon": "item/mat_leather", "stackable": true, "max_stack": 9999, "quality": 1},
+    {"id": "mat_crystal", "name": "晶簇", "type": "material", "icon": "item/mat_crystal", "stackable": true, "max_stack": 9999, "quality": 3},
+    {"id": "mat_oak", "name": "硬木", "type": "material", "icon": "item/mat_oak", "stackable": true, "max_stack": 9999, "quality": 2},
+    {"id": "mat_blueprint_helmet", "name": "图纸：铁卫盔", "type": "blueprint", "icon": "item/mat_blueprint_helmet", "stackable": true, "max_stack": 99, "quality": 2, "crafts": "equip_helmet_iron"},
+    {"id": "mat_blueprint_weapon", "name": "图纸：铁卫剑", "type": "blueprint", "icon": "item/mat_blueprint_weapon", "stackable": true, "max_stack": 99, "quality": 3, "crafts": "equip_weapon_iron"}
+  ],
+  "equipments": [
+    {"id": "equip_helmet_iron", "name": "铁卫盔", "slot": "helmet", "set_id": "set_iron", "quality": 2, "icon": "item/equip_helmet_t2", "attributes": {"defense": 5, "health": 3}, "craft_cost": {"mat_iron": 10, "gold": 5000}, "craft_time_sec": 300},
+    {"id": "equip_chest_iron", "name": "铁卫甲", "slot": "chest", "set_id": "set_iron", "quality": 2, "icon": "item/equip_chest_t2", "attributes": {"defense": 8, "health": 5}, "craft_cost": {"mat_iron": 16, "mat_leather": 8, "gold": 8000}, "craft_time_sec": 600},
+    {"id": "equip_gloves_iron", "name": "铁卫手甲", "slot": "gloves", "set_id": "set_iron", "quality": 2, "icon": "item/equip_gloves_t2", "attributes": {"defense": 3, "attack": 2}, "craft_cost": {"mat_iron": 8, "mat_leather": 6, "gold": 4000}, "craft_time_sec": 300},
+    {"id": "equip_boots_iron", "name": "铁卫靴", "slot": "boots", "set_id": "set_iron", "quality": 2, "icon": "item/equip_boots_t2", "attributes": {"defense": 3, "march_speed": 2}, "craft_cost": {"mat_iron": 8, "mat_leather": 10, "gold": 4000}, "craft_time_sec": 300},
+    {"id": "equip_weapon_iron", "name": "铁卫剑", "slot": "weapon", "set_id": "set_iron", "quality": 3, "icon": "item/equip_weapon_t3", "attributes": {"attack": 12, "health": 4}, "craft_cost": {"mat_iron": 20, "mat_crystal": 4, "gold": 15000}, "craft_time_sec": 1200, "require_blueprint": "mat_blueprint_weapon"},
+    {"id": "equip_legs_iron", "name": "铁卫护腿", "slot": "legs", "set_id": "set_iron", "quality": 2, "icon": "item/equip_legs_t2", "attributes": {"defense": 6, "health": 4}, "craft_cost": {"mat_iron": 12, "mat_leather": 8, "gold": 6000}, "craft_time_sec": 450},
+    {"id": "equip_helmet_swift", "name": "疾风盔", "slot": "helmet", "set_id": "set_swift", "quality": 3, "icon": "item/equip_helmet_t3", "attributes": {"march_speed": 5, "attack": 3}, "craft_cost": {"mat_oak": 12, "mat_crystal": 6, "gold": 12000}, "craft_time_sec": 900},
+    {"id": "equip_boots_swift", "name": "疾风靴", "slot": "boots", "set_id": "set_swift", "quality": 3, "icon": "item/equip_boots_t3", "attributes": {"march_speed": 8, "defense": 2}, "craft_cost": {"mat_oak": 10, "mat_leather": 12, "gold": 10000}, "craft_time_sec": 900}
+  ],
+  "sets": [
+    {"set_id": "set_iron", "name": "铁卫", "badge": "item/set_badge_iron", "bonus": {"defense_percent": 5}, "required_pieces": 4},
+    {"set_id": "set_swift", "name": "疾风", "badge": "item/set_badge_swift", "bonus": {"march_speed_percent": 8}, "required_pieces": 2}
+  ],
+  "forge": {
+    "material_produce": {"mat_iron": {"cost_gold": 500, "time_sec": 120}, "mat_leather": {"cost_gold": 400, "time_sec": 120}, "mat_oak": {"cost_gold": 600, "time_sec": 180}, "mat_crystal": {"cost_gold": 2000, "time_sec": 600}},
+    "smelt_return_percent": 50
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "ver": "2.3.13",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "321de9ad-016d-4d96-bad2-b1cfb0f868c0",
+  "files": [],
+  "subMetas": {
+    "bcca5": {
+      "importer": "gltf-mesh",
+      "uuid": "321de9ad-016d-4d96-bad2-b1cfb0f868c0@bcca5",
+      "displayName": "",
+      "id": "bcca5",
+      "name": "UnnamedMesh.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 562
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f7779": {
+      "importer": "gltf-material",
+      "uuid": "321de9ad-016d-4d96-bad2-b1cfb0f868c0@f7779",
+      "displayName": "",
+      "id": "f7779",
+      "name": "UnnamedMaterial.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "8802a": {
+      "importer": "gltf-scene",
+      "uuid": "321de9ad-016d-4d96-bad2-b1cfb0f868c0@8802a",
+      "displayName": "",
+      "id": "8802a",
+      "name": "packed-earth-street-tile-dc6251.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "321de9ad-016d-4d96-bad2-b1cfb0f868c0@bcca5"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "321de9ad-016d-4d96-bad2-b1cfb0f868c0@f7779"
+      ],
+      "scenes": [
+        "321de9ad-016d-4d96-bad2-b1cfb0f868c0@8802a"
+      ]
+    }
+  }
+}

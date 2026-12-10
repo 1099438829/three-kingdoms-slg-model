@@ -1,0 +1,25 @@
+{
+  "regions": [
+    {"region_id": "R01", "name": "初生平原", "bounds": [[0, 0], [512, 512]], "terrain": "grass", "level": 1, "passes": ["pass_1"], "sanctuaries": ["sanctuary_1"], "resource_nodes": ["res_wood_1", "res_food_1", "res_stone_1"], "fog_default": false},
+    {"region_id": "R02", "name": "黄金沙海", "bounds": [[512, 0], [1024, 512]], "terrain": "desert", "level": 2, "passes": ["pass_2"], "sanctuaries": ["sanctuary_2"], "resource_nodes": ["res_gold_1", "res_crystal_1"], "fog_default": true, "unlock_condition": "pass_1_captured"},
+    {"region_id": "R03", "name": "失落之地", "bounds": [[0, 512], [1024, 1024]], "terrain": "oasis", "level": 3, "passes": [], "sanctuaries": [], "resource_nodes": ["res_crystal_2"], "fog_default": true, "unlock_condition": "pass_2_captured"}
+  ],
+  "passes": [
+    {"pass_id": "pass_1", "name": "关一", "icon": "map/pass_gate_t1", "position": [496, 256], "connects": ["R01", "R02"], "unlock_condition": "region_R01_cleared", "alliance_required": true, "hold_seconds_to_capture": 14400, "contest_interval_days": 3},
+    {"pass_id": "pass_2", "name": "关二", "icon": "map/pass_gate_t2", "position": [768, 496], "connects": ["R02", "R03"], "unlock_condition": "pass_1_captured", "alliance_required": true, "hold_seconds_to_capture": 14400, "contest_interval_days": 3}
+  ],
+  "sanctuaries": [
+    {"id": "sanctuary_1", "name": "丰饶圣所", "tier": 1, "icon": "map/sanctuary_t1", "buff": {"type": "gathering_speed", "value": 0.1}, "position": [200, 280], "region": "R01", "same_name_stackable": false, "hold_seconds_to_capture": 14400, "contest_interval_days": 3, "dead_to_hospital_percent": 50},
+    {"id": "sanctuary_2", "name": "征伐圣坛", "tier": 2, "icon": "map/sanctuary_t2", "buff": {"type": "attack_percent", "value": 0.05}, "position": [820, 180], "region": "R02", "same_name_stackable": false, "hold_seconds_to_capture": 14400, "contest_interval_days": 3, "dead_to_hospital_percent": 50}
+  ],
+  "resource_nodes": [
+    {"id": "res_wood_1", "type": "wood", "level": 2, "icon": "map/res_wood", "position": [120, 340], "region": "R01", "load_per_unit": 10, "total_amount": 50000},
+    {"id": "res_food_1", "type": "food", "level": 2, "icon": "map/res_food", "position": [300, 120], "region": "R01", "load_per_unit": 10, "total_amount": 50000},
+    {"id": "res_stone_1", "type": "stone", "level": 3, "icon": "map/res_stone", "position": [420, 400], "region": "R01", "load_per_unit": 10, "total_amount": 80000},
+    {"id": "res_gold_1", "type": "gold", "level": 3, "icon": "map/res_gold", "position": [640, 300], "region": "R02", "load_per_unit": 10, "total_amount": 60000},
+    {"id": "res_crystal_1", "type": "crystal", "level": 4, "icon": "map/res_crystal", "position": [900, 420], "region": "R02", "load_per_unit": 1000, "total_amount": 30, "note": "宝石矿：1000负重=1颗（官方语义）"},
+    {"id": "res_crystal_2", "type": "crystal", "level": 5, "icon": "map/res_crystal", "position": [512, 760], "region": "R03", "load_per_unit": 1000, "total_amount": 60, "note": "失落之地水晶场"}
+  ],
+  "march_line": {"width_px": 16, "color_self": "#2E6FD8", "color_enemy": "#C43A2A", "uv_scroll_speed": 0.6, "texture": "map/line/line_blue"},
+  "fog": {"opacity": 0.85, "tile": "map/fog/fog_tile", "fade_sec": 0.8}
+}

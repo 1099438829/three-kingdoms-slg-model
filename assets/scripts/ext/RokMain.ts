@@ -1,0 +1,1817 @@
+/**
+ * RokMain.ts —— 万国觉醒 1:1 对应可玩场景（2D Sprite 管线，无3D）
+ * 世界地图：无缝草地+装饰、资源点(采)/野蛮人(打)/关卡/圣坛/联盟旗帜(建)/敌方领主城(攻城夺资源)
+ * 主城：等距建筑九宫格、升级/征兵/治疗
+ * HUD：左上头像+5资源+战力、右中功能钮、左下锤子+行军队列、底中聊天、右下小地图+城/世界切换
+ * 自由行军：点击目标→部队沿直线连续移动→采集/战斗/返回；行军线流动箭头
+ * 战斗：兵种克制（骑兵>步兵>弓兵>骑兵；攻城车克城+30%）、真实战损入医院（兵营治疗/自动恢复）
+ */
+import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
+import Rok3D from './Rok3D';
+const { ccclass } = _decorator;
+
+const L = 33554432; // UI_2D
+const WORLD_W = 24000, WORLD_H = 24000;
+
+interface MapObj { id: string; kind: string; node: Node; x: number; y: number; level: number; amount: number; data?: any; }
+interface March { id: number; unit: Node; line: Graphics; from: Vec2; to: Vec2; t: number; dur: number; target: MapObj | null; action: string; returning: boolean; troops: number; gathered: number; loadCap: number; gatherRate: number; gathering: boolean; prog: Node | null; cart: Node | null; }
+interface BuildJob { kind: string; name: string; targetLevel: number; endAt: number; }
+interface TrainJob { count: number; endAt: number; }
+// ROK 1:1 采集：每兵负载（攻城车>步兵>弓兵>骑兵），与兵种等级无关的基础排序
+const LOAD_PER_TROOP: Record<string, number> = { '步兵': 12, '弓兵': 10, '骑兵': 8, '攻城车': 15 };
+// ROK 基础采集速率：每小时采集量只与采集速度%有关（与部队规模/资源点等级无关）
+const BASE_GATHER_PER_SEC = 400 / 60; // ≈6.67 资源/秒/部队（无加成）
+// ROK 资源点储量梯度：金矿 Lv6=336000（权威锚点），每级约×2；农田/木材/石料略高于金矿
+function resAmount(resType: string, level: number): number {
+    const base = resType === 'gold' ? 10500 : 12000;
+    return Math.round(base * Math.pow(2, level - 1));
+}
+
+@ccclass('RokMain')
+export default class RokMain extends Component {
+    // 资源（对应ROK五条：食物/木材/石料/金币/宝石 + 积分）
+    res = { food: 50000, wood: 50000, stone: 30000, gold: 20000, gem: 200, points: 0 };
+    power = 12500;
+    troops = 3000;
+    vip = 6;
+    unionName = '维度觉醒';
+    // 积分/武将/兵种（万国觉醒风格）
+    points = 0;
+    pointsLabel: Label = null;
+    troopType = '步兵';
+    troopTypes = ['步兵', '弓兵', '骑兵', '攻城车'];
+    generals = [
+        { id: 'iron', name: '铁卫·罗恩', type: '步兵', star: 3, skill: '重甲壁垒：防御+8%', power: 2500, on: true, hex: '#4A6FA5', lv: 1 },
+        { id: 'archer', name: '神射·艾琳', type: '弓兵', star: 2, skill: '疾风之矢：攻击+6%', power: 1800, on: false, hex: '#5A8A3C', lv: 1 },
+        { id: 'cav', name: '疾风·凯尔', type: '骑兵', star: 2, skill: '铁蹄冲锋：移速+10%', power: 1900, on: false, hex: '#C47A2A', lv: 1 },
+        { id: 'sage', name: '谋士·塞拉', type: '谋士', star: 3, skill: '战术预判：采集+8%', power: 2200, on: false, hex: '#7B5AA6', lv: 1 },
+    ];
+    activeGeneralId = 'iron';
+    materials = { iron: 0, leather: 0, oak: 0, crystal: 0 };
+    speedups = 0;
+    forgeLevel = 0;
+    // 医院/伤兵（万国觉醒：战损入医院，随时间恢复）
+    hospital = 0; hospitalCap = 2000;
+    // 采集进度 UI 节流
+    _lastGatherUi = 0;
+    // ===== 抽奖/英雄养成/战斗报告/主线任务 =====
+    gachaCount = 0;          // 累计招募次数
+    gachaPity = 0;           // 保底计数（10抽必出英雄）
+    heroShards: Record<string, number> = {};   // 英雄碎片（升级/升星）
+    lastBattle: { title: string; lines: string[]; win: boolean } | null = null;
+    _pendingBattle: { title: string; lines: string[]; win: boolean } | null = null;
+    _reportQueued = false;
+    mainChapter = 1;         // 主线章节
+    mainStep = 0;            // 主线步骤
+    mainTaskClaimed: Record<string, boolean> = {};
+    mainCounts: Record<string, number> = {};  // 当前章节各类型进度
+    mainChapters = [
+        { name: '第一章·觉醒', steps: [
+            { type: 'gather', label: '采集资源 ×1', need: 1 },
+            { type: 'fight', label: '击败野蛮人 ×1', need: 1 },
+            { type: 'flag', label: '建造联盟旗帜 ×1', need: 1 },
+        ], reward: { gem: 200, points: 300, power: 500 } },
+        { name: '第二章·征途', steps: [
+            { type: 'gather', label: '采集资源 ×3', need: 3 },
+            { type: 'capture', label: '攻破敌方领主城 ×1', need: 1 },
+            { type: 'sanct', label: '占领圣坛 ×1', need: 1 },
+        ], reward: { gem: 300, points: 500, power: 800 } },
+        { name: '第三章·争锋', steps: [
+            { type: 'fight', label: '击败野蛮人 ×3', need: 3 },
+            { type: 'gather', label: '采集资源 ×5', need: 5 },
+            { type: 'capture', label: '攻破敌方领主城 ×2', need: 2 },
+        ], reward: { gem: 500, points: 800, power: 1200 } },
+    ];
+    dailyCounts: Record<string, number> = {};  // 每日任务计数
+    dailyClaimed: Record<string, boolean> = {};
+    dailyTasks = [
+        { id: 'd_gather', label: '采集资源 ×3', need: 3, reward: 50 },
+        { id: 'd_fight', label: '击败野蛮人 ×2', need: 2, reward: 60 },
+        { id: 'd_gacha', label: '招募武将 ×1', need: 1, reward: 40 },
+        { id: 'd_build', label: '升级建筑 ×1', need: 1, reward: 70 },
+    ];
+    taskTab = 'grow';
+    enemyCities: MapObj[] = [];
+    pointsShop = [
+        { id: 'food', name: '食物 ×20000', cost: 200, kind: 'food', val: 20000 },
+        { id: 'wood', name: '木材 ×20000', cost: 200, kind: 'wood', val: 20000 },
+        { id: 'gold', name: '金币 ×15000', cost: 300, kind: 'gold', val: 15000 },
+        { id: 'gem', name: '宝石 ×50', cost: 400, kind: 'gem', val: 50 },
+        { id: 'iron_mat', name: '铁锭 ×10', cost: 150, kind: 'mat_iron', val: 10 },
+        { id: 'speed', name: '通用加速 ×3', cost: 250, kind: 'speed', val: 3 },
+    ];
+    resLabels: Record<string, Label> = {};
+    powerLabel: Label = null;
+    // 视图
+    worldRoot: Node = null; cityRoot: Node = null; hudRoot: Node = null;
+    mapView: Node = null;  // 可拖动世界容器
+    inCity = false;
+    camPos = v2(12000, 12000);
+    zoom = 0.1;
+    // 对象
+    objs: MapObj[] = [];
+    marches: March[] = [];
+    marchSeq = 0;
+    cityPos = v2(12000, 12000);
+    flags: MapObj[] = [];
+    // HUD refs
+    queueNode: Node = null; chatNode: Node = null; minimapG: Graphics = null;
+    selPanel: Node = null; selTarget: MapObj | null = null;
+    buildPanel: Node = null;
+    cityBuildings: { kind: string; node: Node; level: number; x: number; y: number }[] = [];
+    buildJob: BuildJob | null = null;
+    trainJob: TrainJob | null = null;
+    dailyDate = '';
+    lastSavedAt = 0;
+    saveKey = 'sanguozhi_rok_save_v1';
+    spriteCache: Record<string, SpriteFrame> = {};
+    rok3d: Rok3D = null;
+    chatLines: string[] = [];
+    troopLabel: Label = null;
+
+    onLoad() {
+        try { if (profiler && (profiler as any).hideStats) (profiler as any).hideStats(); } catch (e) {}
+        this.loadSprites().then(() => {
+            this.buildWorld();
+            this.build3D();
+            this.buildCity();
+            this.buildHUD();
+            this.loadGame();
+            this.ensureDailyReset();
+            this.startChat();
+            this.schedule(this.production, 5);
+            this.schedule(this.refreshQueue, 1);
+            this.log('欢迎来到维度觉醒。点击资源点采集，点击野蛮人攻击。');
+            this.node.on(Node.EventType.MOUSE_WHEEL, this.onMouseWheel, this);
+            (window as any).__ROK__ = this;
+        });
+    }
+
+    loadSprites(): Promise<void> {
+        const names = ['iso_hall','iso_farm','iso_lumber','iso_quarry','iso_barracks','iso_gold','iso_forge','iso_academy','iso_alliance',
+            'map_barbarian','map_pass','map_sanctuary','map_flag','map_res_food','map_res_wood','map_res_stone','map_res_gold','lord_avatar',
+            'btn_build','btn_switch','btn_bag','btn_activity','btn_alliance','btn_task','iso_castle_v2_alpha'];
+        return Promise.all(names.map(n => new Promise<void>(res => {
+            resources.load('rok/' + n + '/spriteFrame', SpriteFrame, (e, sf) => {
+                if (!e) this.spriteCache[n] = sf;
+                res();
+            });
+        }))).then(() => {});
+    }
+
+    mk(name: string, parent: Node, x: number, y: number, w: number, h: number): Node {
+        const n = new Node(name); n.layer = L; n.parent = parent;
+        n.setPosition(v3(x, y, 0));
+        n.addComponent(UITransform).setContentSize(new Size(w, h));
+        return n;
+    }
+    spr(n: Node, key: string, w?: number, h?: number) {
+        const s = n.addComponent(Sprite); s.sizeMode = Sprite.SizeMode.CUSTOM;
+        if (this.spriteCache[key]) s.spriteFrame = this.spriteCache[key];
+        if (w) n.getComponent(UITransform).setContentSize(new Size(w, h || w));
+        return s;
+    }
+    lab(n: Node, text: string, fs: number, color = '#EAF6F6'): Label {
+        // 一个节点只能有一个 UIRenderer：若已有 Graphics/Sprite/Label，文字放子节点
+        let host = n;
+        if (n.getComponent(Graphics) || n.getComponent(Sprite) || n.getComponent(Label)) {
+            host = this.mk('Txt', n, 0, 0, n.getComponent(UITransform).width, n.getComponent(UITransform).height);
+        }
+        const l = host.addComponent(Label); l.string = text; l.fontSize = fs; l.lineHeight = fs + 4;
+        l.color = new Color().fromHEX(color); l.isBold = true;
+        l.horizontalAlign = Label.HorizontalAlign.CENTER; l.verticalAlign = Label.VerticalAlign.CENTER;
+        return l;
+    }
+    btn(n: Node, cb: Function) {
+        const b = n.addComponent(Button); b.transition = Button.Transition.SCALE; b.zoomScale = 0.92;
+        n.on(Button.EventType.CLICK, cb, this);
+        return b;
+    }
+    rect(n: Node, hex: string, alpha = 255, radius = 0) {
+        const g = n.getComponent(Graphics) || n.addComponent(Graphics);
+        g.clear();
+        const ut = n.getComponent(UITransform);
+        const w = ut.width, h = ut.height;
+        g.fillColor = new Color().fromHEX(hex); g.fillColor.a = alpha;
+        if (radius > 0) g.roundRect(-w/2, -h/2, w, h, radius); else g.rect(-w/2, -h/2, w, h);
+        g.fill();
+        return g;
+    }
+    animatePanel(n: Node) {
+        tween(n).stop(); n.setScale(0.92, 0.92, 1);
+        const op = n.getComponent(UIOpacity) || n.addComponent(UIOpacity);
+        tween(op).stop(); op.opacity = 0;
+        tween(n).to(0.18, { scale: v3(1, 1, 1) }, { easing: 'backOut' }).start();
+        tween(op).to(0.14, { opacity: 255 }).start();
+    }
+
+    viewSize(): { width: number; height: number } {
+        const size = view.getVisibleSize();
+        return { width: size.width || 720, height: size.height || 1280 };
+    }
+
+    // ================= 世界地图 =================
+    buildWorld() {
+        const size = this.viewSize();
+        this.worldRoot = this.mk('World', this.node, 0, 0, size.width, size.height);
+        this.mapView = this.mk('MapView', this.worldRoot, 0, 0, WORLD_W, WORLD_H);
+        // 草地底色 + 斑块
+        const bg = this.mk('Bg', this.mapView, WORLD_W/2, WORLD_H/2, WORLD_W, WORLD_H);
+        this.rect(bg, '#7DB85A');
+        const deco = this.mk('Deco', this.mapView, 0, 0, WORLD_W, WORLD_H);
+        const g = deco.addComponent(Graphics);
+        // 随机深草斑块/土路/水域
+        let seed = 7;
+        const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        for (let i = 0; i < 90; i++) {
+            const x = rnd()*WORLD_W, y = rnd()*WORLD_H, r = 300+rnd()*900;
+            g.fillColor = new Color().fromHEX(rnd() > 0.5 ? '#74AF52' : '#86C263'); g.fillColor.a = 120;
+            g.circle(x, y, r); g.fill();
+        }
+        // 河流（蓝带）
+        g.strokeColor = new Color().fromHEX('#4A8EC4'); g.lineWidth = 600; g.strokeColor.a = 200;
+        g.moveTo(0, 17000); g.bezierCurveTo(6000, 16000, 9000, 19000, 14000, 18000); g.bezierCurveTo(19000, 17000, 21000, 20000, 24000, 19500); g.stroke();
+        // 沙地区
+        g.fillColor = new Color().fromHEX('#D4B88C'); g.fillColor.a = 230;
+        g.circle(20000, 5000, 3300); g.fill();
+        // 山地（灰三角）
+        for (let i = 0; i < 14; i++) {
+            const x = 1500+rnd()*5000, y = 19000+rnd()*4000;
+            g.fillColor = new Color().fromHEX('#8a8f98');
+            g.moveTo(x-400, y); g.lineTo(x, y+600+rnd()*400); g.lineTo(x+400, y); g.close(); g.fill();
+        }
+        // 玩家主城（世界中的城）
+        const myCity = this.mk('MyCity', this.mapView, this.cityPos.x, this.cityPos.y, 2000, 2000);
+        this.spr(myCity, 'iso_hall', 2000, 2000);
+        const ring = this.mk('CityRing', this.mapView, this.cityPos.x, this.cityPos.y-200, 2400, 1200);
+        const rg = ring.addComponent(Graphics); rg.strokeColor = new Color().fromHEX('#3AA6FF'); rg.lineWidth = 40;
+        rg.ellipse(0, 0, 1200, 500); rg.stroke();
+        this.lab(this.mk('CityName', this.mapView, this.cityPos.x, this.cityPos.y+1100, 2200, 300), '维度觉醒·主城', 180, '#FFFFFF');
+        // 资源点
+        const resDefs = [
+            ['food', 9000, 15000, 2], ['food', 15000, 9000, 3], ['wood', 7000, 10000, 2], ['wood', 17000, 14000, 4],
+            ['stone', 10000, 7000, 3], ['stone', 19000, 11000, 2], ['gold', 14000, 17000, 4], ['gold', 6000, 18000, 3],
+            ['food', 21000, 9000, 5], ['wood', 4000, 6000, 3], ['stone', 22000, 16000, 4], ['gold', 3000, 13000, 5],
+        ];
+        resDefs.forEach(([t, x, y, lv], i) => this.addObj('map_res_' + t, 'res', x as number, y as number, lv as number, resAmount(t as string, lv as number), { resType: t }));
+        // 野蛮人
+        [[8000, 8000, 1], [16000, 6000, 2], [20000, 13000, 3], [5000, 16000, 2], [13000, 21000, 4], [19000, 20000, 5]].forEach(([x, y, lv]) =>
+            this.addObj('map_barbarian', 'barb', x, y, lv, 0));
+        // 关卡/圣坛
+        this.addObj('map_pass', 'pass', 12000, 3000, 1, 0, { name: '关一' });
+        this.addObj('map_pass', 'pass', 22000, 12000, 2, 0, { name: '关二' });
+        this.addObj('map_sanctuary', 'sanct', 4000, 20000, 1, 0, { name: '丰饶圣所', buff: '采集+10%' });
+        this.addObj('map_sanctuary', 'sanct', 20000, 3000, 2, 0, { name: '征伐圣坛', buff: '攻击+5%' });
+        // 敌方领主城（可攻打，夺资源；iso_hall 复用为城，红色领土圈区分）
+        const enemyDefs: [string, number, number, number, number][] = [
+            ['敌方·赤焰堡', 3000, 16000, 5, 8000],
+            ['敌方·黑铁城', 20000, 8000, 6, 10000],
+            ['敌方·苍狼寨', 7000, 5000, 4, 6000],
+        ];
+        enemyDefs.forEach(([name, x, y, lv, garrison]) => {
+            const o = this.addObj('iso_hall', 'enemy', x as number, y as number, lv as number, garrison as number, { name, resType: 'city' });
+            const ring = this.mk('EnemyRing', o.node, 0, -200, 2400, 1200);
+            const rg = ring.addComponent(Graphics); rg.strokeColor = new Color().fromHEX('#C43A2A'); rg.lineWidth = 40;
+            rg.ellipse(0, 0, 1200, 500); rg.stroke();
+            const et = this.mk('ET', o.node, 0, 260, 1200, 120);
+            this.rect(et, '#7A1F1F', 220, 10);
+            this.lab(et, name, 60, '#FFD0D0');
+            this.enemyCities.push(o);
+        });
+        // 初始联盟旗帜（领土）
+        this.addFlag(11000, 11000, true);
+        // 拖动/缩放
+        this.worldRoot.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
+        this.worldRoot.on(Node.EventType.TOUCH_MOVE, this.onTouchMove, this);
+        this.worldRoot.on(Node.EventType.TOUCH_END, this.onTouchEnd, this);
+        this.applyCam();
+    }
+
+    // ================= 3D 模型层（polyfork 低模，primitive 程序化构建） =================
+    build3D() {
+        // 1. 初始化 3D 渲染层（相机 + 灯光 + 3D 根）
+        this.rok3d = this.getComponent(Rok3D) || this.addComponent(Rok3D);
+        const size = this.viewSize();
+        this.rok3d.init(WORLD_W, WORLD_H, size.width, size.height);
+        // 2. 调整现有 2D 相机：去掉 UI_3D 层，避免与 3D 相机重复渲染
+        const cam2d = this.node.parent ? this.node.parent.getComponentInChildren(Camera) : null;
+        if (cam2d) cam2d.visibility = Layers.Enum.UI_2D;
+        // 3. 在世界地图放置 3D 城堡 / NPC / 植物 / 草坪
+        const r3 = this.rok3d;
+        // 玩家主城（新城堡素材替换扁平3D占位）
+        this.spawnCastleSprite(this.cityPos.x, this.cityPos.y, 2000);
+        // 敌方领主城（新城堡素材）
+        this.enemyCities.forEach((o) => this.spawnCastleSprite(o.x, o.y, 1700));
+        // 资源点周边植物/农田（对应各资源点位置）
+        this.objs.forEach((o) => {
+            if (o.kind === 'res') {
+                const t = o.data && o.data.resType;
+                if (t === 'food') r3.placeModel('field', o.x, o.y, 1);
+                else if (t === 'wood') r3.placeModel('tree', o.x, o.y, 1);
+                else if (t === 'stone') r3.placeModel('tower', o.x, o.y, 0.7);
+                else if (t === 'gold') this.spawnCastleSprite(o.x, o.y, 1400);
+                else r3.placeModel('tree', o.x, o.y, 0.8);
+            } else if (o.kind === 'barb') {
+                r3.placeModel('npc', o.x, o.y, 1.1, 'red');
+            } else if (o.kind === 'sanct') {
+                r3.placeModel('tower', o.x, o.y, 0.9, 'blue');
+            } else if (o.kind === 'pass') {
+                this.spawnCastleSprite(o.x, o.y, 1600);
+            }
+        });
+        // 4. 随机散布植物与草坪点缀（低密度，保持性能）
+        let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        for (let i = 0; i < 60; i++) {
+            const x = 800 + rnd() * (WORLD_W - 1600), y = 800 + rnd() * (WORLD_H - 1600);
+            const k = rnd();
+            if (k < 0.45) r3.placeModel('tree', x, y, 0.7 + rnd() * 0.4);
+            else if (k < 0.7) r3.placeModel('bamboo', x, y, 0.7 + rnd() * 0.3);
+            else if (k < 0.9) r3.placeModel('grass', x, y, 0.8 + rnd() * 0.5);
+            else r3.placeModel('npc', x, y, 0.9, rnd() > 0.5 ? 'blue' : 'red');
+        }
+        // 5. 同步初始相机
+        this.applyCam();
+        this.log('已引入 3D 模型层（城堡/NPC/植物/草坪，polyfork 低模）。');
+    }
+
+    /** 新城堡素材（积分生成的等距城堡），替换扁平 3D 城堡占位 */
+    spawnCastleSprite(x: number, y: number, size: number) {
+        const n = this.mk('CastleV2_' + this.objs.length, this.mapView, x, y, size, size);
+        this.spr(n, 'iso_castle_v2_alpha', size, size);
+        return n;
+    }
+
+    addObj(sprite: string, kind: string, x: number, y: number, level: number, amount: number, data?: any): MapObj {
+        const size = kind === 'res' ? 1100 : kind === 'barb' ? 1500 : 1700;
+        const n = this.mk(kind + '_' + this.objs.length, this.mapView, x, y, size, size);
+        this.spr(n, sprite, size, size);
+        // 等级角标
+        const badge = this.mk('Lv', n, size/2 - 140, size/2 - 140, 340, 340);
+        this.rect(badge, '#1A2230', 220, 80);
+        this.lab(badge, '' + level, 180, '#F5C542');
+        const o: MapObj = { id: kind + this.objs.length, kind, node: n, x, y, level, amount, data };
+        n.on(Node.EventType.TOUCH_END, (e: EventTouch) => { e.propagationStopped = true; this.selectObj(o); }, this);
+        this.objs.push(o);
+        return o;
+    }
+
+    addFlag(x: number, y: number, silent = false) {
+        const n = this.mk('Flag' + this.flags.length, this.mapView, x, y, 900, 1300);
+        this.spr(n, 'map_flag', 900, 1300);
+        // 领土圈
+        const ter = this.mk('Ter', this.mapView, x, y - 300, 3000, 1500);
+        const tg = ter.addComponent(Graphics); tg.fillColor = new Color().fromHEX('#2E6FD8'); tg.fillColor.a = 30;
+        tg.ellipse(0, 0, 1500, 650); tg.fill();
+        tg.strokeColor = new Color().fromHEX('#2E6FD8'); tg.lineWidth = 30; tg.strokeColor.a = 120; tg.ellipse(0, 0, 1500, 650); tg.stroke();
+        const o: MapObj = { id: 'flag' + this.flags.length, kind: 'flag', node: n, x, y, level: 1, amount: 10000 };
+        this.flags.push(o); this.objs.push(o);
+        if (!silent) { this.log(`联盟旗帜建成 (${x},${y})，领土扩张。`); this.saveGame(); }
+        return o;
+    }
+
+    // 相机
+    applyCam() {
+        const size = this.viewSize();
+        this.mapView.setPosition(v3(size.width / 2 - this.camPos.x * this.zoom, size.height / 2 - this.camPos.y * this.zoom, 0));
+        this.mapView.setScale(v3(this.zoom, this.zoom, 1));
+        // 同步 3D 相机（拖动/缩放跟随）
+        if (this.rok3d) this.rok3d.syncCam(this.camPos.x, this.camPos.y, this.zoom, size.width, size.height);
+    }
+    private dragStart: Vec2 = null; private dragCam: Vec2 = null; private moved = false;
+    onTouchStart(e: EventTouch) { this.dragStart = v2(e.getUILocation().x, e.getUILocation().y); this.dragCam = this.camPos.clone(); this.moved = false; }
+    onTouchMove(e: EventTouch) {
+        if (!this.dragStart) return;
+        const p = e.getUILocation();
+        const dx = p.x - this.dragStart.x, dy = p.y - this.dragStart.y;
+        if (Math.abs(dx) + Math.abs(dy) > 8) this.moved = true;
+        this.camPos = v2(this.dragCam.x - dx / this.zoom, this.dragCam.y - dy / this.zoom);
+        const size = this.viewSize();
+        const hw = size.width / 2 / this.zoom, hh = size.height / 2 / this.zoom;
+        this.camPos.x = Math.max(hw, Math.min(WORLD_W - hw, this.camPos.x));
+        this.camPos.y = Math.max(hh, Math.min(WORLD_H - hh, this.camPos.y));
+        this.applyCam();
+    }
+    onTouchEnd(e: EventTouch) {
+        if (!this.moved && !this.inCity) {
+            // 点击空地 → 取消选择 / 或建旗模式
+            const wp = this.screenToWorld(e.getUILocation());
+            if (this.buildFlagMode) {
+                // 建旗模式只在成功落旗后退出；资源不足/不连通时允许重新选址。
+                const placed = this.tryBuildFlag(wp.x, wp.y);
+                if (placed) { this.buildFlagMode = false; this.log('建旗模式结束'); }
+            } else this.hideSel();
+        }
+        this.dragStart = null;
+    }
+    screenToWorld(p: { x: number, y: number }): Vec2 {
+        const size = this.viewSize();
+        return v2((p.x - size.width / 2) / this.zoom + this.camPos.x, (p.y - size.height / 2) / this.zoom + this.camPos.y);
+    }
+    onMouseWheel(e: any) {
+        if (this.inCity || this.modulePanel) return;
+        const next = Math.max(0.075, Math.min(0.24, this.zoom * (e.getScrollY() > 0 ? 1.12 : 0.89)));
+        if (Math.abs(next - this.zoom) < 0.0001) return;
+        this.zoom = next;
+        const size = this.viewSize();
+        const hw = size.width / 2 / this.zoom, hh = size.height / 2 / this.zoom;
+        this.camPos.x = Math.max(hw, Math.min(WORLD_W - hw, this.camPos.x));
+        this.camPos.y = Math.max(hh, Math.min(WORLD_H - hh, this.camPos.y));
+        this.applyCam();
+    }
+
+    // ================= 选择面板 =================
+    selectObj(o: MapObj) {
+        this.selTarget = o;
+        if (!this.selPanel) {
+            this.selPanel = this.mk('Sel', this.hudRoot || this.node, 0, -260, 560, 190);
+            this.rect(this.selPanel, '#1A2230', 235, 16);
+        }
+        this.selPanel.removeAllChildren();
+        this.selPanel.active = true;
+        this.animatePanel(this.selPanel);
+        const title = this.mk('T', this.selPanel, -120, 60, 300, 36);
+        const names: any = { res: '资源点', barb: '野蛮人', pass: '关卡', sanct: '圣坛', flag: '联盟旗帜', enemy: '敌方领主城' };
+        let t = names[o.kind] || o.kind;
+        if (o.kind === 'res') t = { food: '农田', wood: '伐木场', stone: '石矿床', gold: '金矿床' }[o.data.resType] + ' Lv.' + o.level;
+        if (o.kind === 'barb') t = '野蛮人 Lv.' + o.level;
+        if (o.kind === 'enemy') t = (o.data?.name || '敌方领主城') + ' Lv.' + o.level + (o.data?.captured ? '（已占领）' : '');
+        if (o.data?.name && o.kind !== 'enemy') t = o.data.name;
+        this.lab(title, t, 22, '#F5C542');
+        const desc = this.mk('D', this.selPanel, -60, 16, 440, 60);
+        let d = '';
+        if (o.kind === 'res') {
+            // ROK 1:1：显示等级/储量/出兵上限/预计采集时间/采集加成
+            const t = o.data.resType;
+            const cap = Math.floor(1000 * (LOAD_PER_TROOP[this.troopType] || 10));
+            const gb = this.generalBonus();
+            const rate = BASE_GATHER_PER_SEC * (1 + gb.gather / 100);
+            const gain = Math.min(cap, o.amount);
+            const secs = gain / rate;
+            const eta = secs < 60 ? Math.round(secs) + '秒' : (secs / 60).toFixed(1) + '分钟';
+            const name = { food: '农田', wood: '伐木场', stone: '石矿床', gold: '金矿床' }[t];
+            d = `Lv${o.level} ${name} · 储量 ${this.fmt(o.amount)}\n出兵≤1000（${this.troopType}载${LOAD_PER_TROOP[this.troopType] || 10}/兵）· 预计 ${eta}${gb.gather > 0 ? '（采集+' + gb.gather + '%）' : ''}`;
+        }
+        if (o.kind === 'barb') d = `击败可获得资源与统帅经验`;
+        if (o.kind === 'pass') d = '联盟占领后开放跨区域行军';
+        if (o.kind === 'sanct') d = `占领增益：${o.data.buff}（同名不叠加）`;
+        if (o.kind === 'flag') d = `耐久 ${o.amount} · 领土连通中`;
+        if (o.kind === 'enemy') d = o.data?.captured ? '已归我方 · 少量驻军' : `守军 ${o.amount} · 攻城可夺资源（${this.troopType}克制${this.counterBonus('city') > 0 ? '城+30%' : '—'}）`;
+        this.lab(desc, d, 16, '#B8C4D0');
+        // 动作按钮
+        const mkBtn = (x: number, text: string, hex: string, cb: Function) => {
+            const b = this.mk('B', this.selPanel, x, -50, 150, 56);
+            this.rect(b, hex, 255, 12); this.lab(b, text, 20); this.btn(b, cb);
+        };
+        if (o.data?.captured) {
+            const b = this.mk('B', this.selPanel, -100, -50, 150, 56);
+            this.rect(b, '#394650', 255, 12); this.lab(b, '已占领', 18, '#8FB0B8');
+        } else {
+            if (o.kind === 'res') mkBtn(-100, '采集', '#2E6FD8', () => this.sendMarch(o, 'gather'));
+            if (o.kind === 'barb') mkBtn(-100, '攻击', '#C43A2A', () => this.sendMarch(o, 'attack'));
+            if (o.kind === 'enemy') mkBtn(-100, '攻城', '#C43A2A', () => this.sendMarch(o, 'attack'));
+            if (o.kind === 'pass' || o.kind === 'sanct') mkBtn(-100, '集结', '#C43A2A', () => this.sendMarch(o, 'rally'));
+        }
+        mkBtn(120, '关闭', '#3A4658', () => this.hideSel());
+    }
+    hideSel() { if (this.selPanel) this.selPanel.active = false; this.selTarget = null; }
+
+    // ================= 行军 =================
+    sendMarch(target: MapObj, action: string) {
+        if (target.data?.captured) { this.log('目标已在我方控制下，无需重复出征。'); return; }
+        if (this.marches.length >= 5) { this.log('行军队列已满，请等待部队返回。'); return; }
+        if (this.troops < 100) { this.log('兵力不足，请先征兵。'); return; }
+        const troops = Math.min(this.troops, action === 'gather' ? 1000 : 2000);
+        this.troops -= troops; this.updateTroopLabel();
+        const unit = this.mk('March' + this.marchSeq, this.mapView, this.cityPos.x, this.cityPos.y, 2000, 2000);
+        // 部队=小方阵（3x3点）+蓝旗；采集部队改用 2D 车队（车斗+顶盖+双轮+小旗，参考开源 army-supply-cart 结构）
+        // 尺寸用世界单位（mapView zoom 很小，需放大到与主城 sprite 同比例才可见）
+        const ug = unit.addComponent(Graphics);
+        if (action === 'gather') {
+            // 2D 车队：俯视车斗 + 顶盖 + 双轮 + 小旗（地图 2D 层，与资源点同层，稳定显示）
+            ug.fillColor = new Color().fromHEX('#5a3a22');
+            ug.circle(-300, -180, 110); ug.fill(); ug.circle(300, -180, 110); ug.fill();  // 双轮（车斗两侧）
+            ug.fillColor = new Color().fromHEX('#8a6a3c');
+            ug.roundRect(-360, -260, 720, 330, 60); ug.fill();                            // 车斗
+            ug.fillColor = new Color().fromHEX('#9a7a4c');
+            ug.roundRect(-395, 70, 790, 150, 55); ug.fill();                              // 顶盖
+            ug.fillColor = new Color().fromHEX('#6a5a3c'); ug.rect(-25, 220, 50, 330); ug.fill();  // 旗杆
+            ug.fillColor = new Color().fromHEX('#2E6FD8');
+            ug.moveTo(25, 550); ug.lineTo(290, 440); ug.lineTo(25, 330); ug.close(); ug.fill();    // 小旗
+        } else {
+            ug.fillColor = new Color().fromHEX('#2E6FD8');
+            for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { ug.circle((c-1)*300, (r-1)*300 - 260, 130); ug.fill(); }
+            ug.fillColor = new Color().fromHEX('#F5C542'); ug.rect(-50, 0, 100, 640); ug.fill();
+            ug.fillColor = new Color().fromHEX('#2E6FD8'); ug.moveTo(50, 640); ug.lineTo(500, 500); ug.lineTo(50, 360); ug.close(); ug.fill();
+        }
+        const line = this.mk('Line' + this.marchSeq, this.mapView, 0, 0, 10, 10).addComponent(Graphics);
+        const dist = Math.hypot(target.x - this.cityPos.x, target.y - this.cityPos.y);
+        const gb = this.generalBonus();
+        const speedMul = 1 + (gb.speed / 100) + (this.troopType === '骑兵' ? 0.1 : 0);
+        // ROK 1:1：采集部队负载按兵种（攻城车>步兵>弓兵>骑兵），采集速率只受采集速度%加成
+        const loadCap = action === 'gather' ? Math.floor(troops * (LOAD_PER_TROOP[this.troopType] || 10)) : 0;
+        const gatherRate = action === 'gather' ? BASE_GATHER_PER_SEC * (1 + gb.gather / 100) : 0;
+        const m: March = { id: this.marchSeq++, unit, line, from: this.cityPos.clone(), to: v2(target.x, target.y), t: 0, dur: Math.max(1.5, dist / (2200 * speedMul)), target, action, returning: false, troops, gathered: 0, loadCap, gatherRate, gathering: false, prog: null, cart: null };
+        // 采集进度条（挂在世界层，默认隐藏；驻留采集时显示采集进度）
+        if (action === 'gather') {
+            const prog = this.mk('Prog' + m.id, this.mapView, target.x, target.y, 800, 140);
+            prog.addComponent(Graphics);
+            this.lab(this.mk('PL', prog, 0, 0, 700, 60), '', 26, '#FFFFFF');
+            prog.active = false;
+            m.prog = prog;
+        }
+        this.marches.push(m);
+        // 行动状态标签（部队头上：行军时显示行动类型；采集时由进度条取代）
+        this.lab(this.mk('ActTag' + m.id, unit, 0, 330, 420, 56), action === 'gather' ? '采集' : action === 'attack' ? '攻击' : '集结', 30, '#FFFFFF');
+        this.hideSel();
+        this.log(`部队出发 ${action === 'gather' ? '采集' : action === 'attack' ? '攻击' : '集结'} (${target.x},${target.y})，兵力${troops}`);
+        this.refreshQueue();
+    }
+
+    update(dt: number) {
+        dt = Math.min(0.25, Math.max(0, dt));
+        this.ensureDailyReset();
+        this.updateBuildJob();
+        this.updateTrainJob();
+        for (let i = this.marches.length - 1; i >= 0; i--) {
+            const m = this.marches[i];
+            // ROK 1:1：驻留采集（gathering=true）时单位停在目标点持续采集，不移动
+            if (m.gathering) {
+                if (m.cart) m.cart.setPosition(v3(m.unit.position.x, 0, m.unit.position.y));
+                this.tickGather(m, dt);
+                continue;
+            }
+            // 行军/返回：隐藏采集进度条（若存在）
+            if (m.prog) this.updateProg(m);
+            m.t += dt / m.dur;
+            const k = Math.min(1, m.t);
+            const p = v2(m.from.x + (m.to.x - m.from.x) * k, m.from.y + (m.to.y - m.from.y) * k);
+            m.unit.setPosition(v3(p.x, p.y, 0));
+            if (m.cart) m.cart.setPosition(v3(p.x, 0, p.y)); // 车队跟随部队移动
+            // 行军线（流动虚线箭头）
+            m.line.clear();
+            m.line.strokeColor = new Color().fromHEX(m.returning ? '#8FB0B8' : '#3AA6FF');
+            m.line.lineWidth = 50; m.line.strokeColor.a = 160;
+            m.line.moveTo(m.from.x, m.from.y); m.line.lineTo(m.to.x, m.to.y); m.line.stroke();
+            const phase = (Date.now() / 400) % 1;
+            for (let a = 0; a < 4; a++) {
+                const t = (phase + a / 4) % 1;
+                const ax = m.from.x + (m.to.x - m.from.x) * t, ay = m.from.y + (m.to.y - m.from.y) * t;
+                const ang = Math.atan2(m.to.y - m.from.y, m.to.x - m.from.x);
+                m.line.fillColor = new Color().fromHEX(m.returning ? '#8FB0B8' : '#3AA6FF');
+                m.line.moveTo(ax + Math.cos(ang) * 100, ay + Math.sin(ang) * 100);
+                m.line.lineTo(ax + Math.cos(ang + 2.5) * 80, ay + Math.sin(ang + 2.5) * 80);
+                m.line.lineTo(ax + Math.cos(ang - 2.5) * 80, ay + Math.sin(ang - 2.5) * 80);
+                m.line.close(); m.line.fill();
+            }
+            if (m.t >= 1) {
+                if (!m.returning) { this.arrive(m); }
+                else { this.finishMarch(i); }
+            }
+        }
+        this.drawMinimap();
+    }
+
+    // ROK 1:1 持续采集：每帧按速率采集，满载或资源点耗尽后自动返回
+    tickGather(m: March, dt: number) {
+        const o = m.target;
+        if (!o || m.action !== 'gather') return;
+        const gain = Math.min(m.gatherRate * dt, m.loadCap - m.gathered, o.amount);
+        if (gain > 0) {
+            m.gathered += gain;
+            o.amount -= gain;
+            const t = o.data.resType;
+            this.res[t] += gain;
+        }
+        // 更新资源数值（采集进度可视化）
+        this.updateRes();
+        // 部队头上采集进度条
+        this.updateProg(m);
+        // 节流刷新行军队列中的采集进度（约每 0.4 秒）
+        const nowUi = Date.now();
+        if (nowUi - this._lastGatherUi > 400) {
+            this._lastGatherUi = nowUi;
+            this.refreshQueue();
+        }
+        if (m.gathered >= m.loadCap || o.amount <= 0) {
+            const t = o.data.resType;
+            const total = Math.floor(m.gathered);
+            this.log(`采集完成 +${total} ${ {food:'食物',wood:'木材',stone:'石料',gold:'金币'}[t] }`);
+            this.floatText(o.x, o.y, '+' + total, '#F5C542');
+            const p = Math.floor(total / 20);
+            if (p > 0) this.addPoints(p, '采集');
+            if (o.amount <= 0) { o.node.destroy(); this.objs = this.objs.filter(x => x !== o); }
+            m.gathering = false;
+            this.advanceMain('gather');
+            this.dailyCounts['d_gather'] = (this.dailyCounts['d_gather'] || 0) + 1;
+            this.beginReturn(m);
+            this.saveGame();
+        }
+    }
+
+    // 采集/战斗结算后统一返回逻辑
+    beginReturn(m: March) {
+        m.returning = true; m.t = 0;
+        // 恢复行军线（驻留采集时被隐藏）
+        m.line.node.active = true;
+        // 行动标签改为"返回"
+        const tag = m.unit.getChildByName('ActTag' + m.id);
+        if (tag) { const lb = tag.getComponent(Label); if (lb) lb.string = '返回'; }
+        const tmp = m.from; m.from = m.to; m.to = tmp;
+        m.dur = Math.max(1.5, m.dur * 0.7);
+        this.refreshQueue();
+    }
+
+    // 采集进度条：显示在资源点头上，实时反映 gathered/loadCap（Graphics 每帧重绘，不重建节点）
+    updateProg(m: March) {
+        if (!m.prog) return;
+        const show = m.gathering && !m.returning;
+        m.prog.active = show;
+        // 行动标签与进度条互斥（采集时只显示进度条）
+        const tag = m.unit.getChildByName('ActTag' + m.id);
+        if (tag) tag.active = !show;
+        if (!show) return;
+        const o = m.target;
+        if (!o) return;
+        const g = m.prog.getComponent(Graphics);
+        if (!g) return;
+        const pct = m.loadCap > 0 ? Math.min(1, m.gathered / m.loadCap) : 0;
+        g.clear();
+        // 背景条
+        g.fillColor = new Color().fromHEX('#0A141C'); g.fillColor.a = 215;
+        g.roundRect(-300, -37, 600, 74, 14); g.fill();
+        // 填充条（按资源类型着色）
+        const colors: any = { food: '#F5C542', wood: '#B8E986', stone: '#C0C8D0', gold: '#FFD700' };
+        g.fillColor = new Color().fromHEX(colors[o.data.resType] || '#3AA6FF'); g.fillColor.a = 235;
+        if (pct > 0) { g.roundRect(-300, -37, Math.max(12, 600 * pct), 74, 12); g.fill(); }
+        // 边框
+        g.strokeColor = new Color().fromHEX('#FFFFFF'); g.lineWidth = 3; g.strokeColor.a = 95;
+        g.roundRect(-300, -37, 600, 74, 14); g.stroke();
+        // 标签（百分比 + 已采/负载）
+        const pl = m.prog.getChildByName('PL');
+        if (pl) {
+            const lb = pl.getComponent(Label);
+            if (lb) lb.string = `${Math.floor(pct * 100)}% · ${Math.floor(m.gathered)}/${m.loadCap}`;
+        }
+    }
+
+    arrive(m: March) {
+        const o = m.target;
+        if (m.action === 'gather' && o) {
+            // ROK 1:1：到达后驻留持续采集（速率只受采集速度%影响），满载/耗尽后自动返回
+            if (o.amount <= 0) {
+                // 资源点已被其他部队采空，直接返回
+                if (o.node) o.node.destroy();
+                this.objs = this.objs.filter(x => x !== o);
+                this.log('资源点已采空，部队返回。');
+                this.beginReturn(m);
+                return;
+            }
+            m.gathering = true;
+            m.t = 1;
+            m.unit.setPosition(v3(o.x, o.y, 0));
+            // 驻留采集：隐藏行军线（部队已到位）
+            m.line.node.active = false;
+            this.log(`部队开始采集 ${ {food:'农田',wood:'伐木场',stone:'石矿床',gold:'金矿床'}[o.data.resType] } Lv${o.level}，速率 ${m.gatherRate.toFixed(1)}/秒，负载上限 ${m.loadCap}`);
+            this.refreshQueue();
+            return;
+        } else if (m.action === 'attack' && o) {
+            this.resolveAttack(m, o);
+            this.updateRes(); this.updatePower(); this.updateTroopLabel();
+        } else if (m.action === 'rally' && o) {
+            if (o.data?.captured) {
+                this.log(`${o.data?.name || '目标'} 已在我方控制下，无需重复集结。`);
+            } else {
+                this.log(`集结占领 ${o.data?.name || '目标'} 成功！联盟增益生效。`);
+                this.floatText(o.x, o.y, '占领!', '#F5C542');
+                this.power += 500; this.updatePower();
+                this.addPoints(150, '占领');
+                o.data.captured = true;
+                if (o.kind === 'sanct') this.advanceMain('sanct');
+            }
+        }
+        // 返回（attack/rally）
+        this.beginReturn(m);
+    }
+
+    // 兵种克制：骑兵>步兵>弓兵>骑兵；攻城车克城弱于对兵
+    counterBonus(defKind: string): number {
+        if (defKind === 'city') return this.troopType === '攻城车' ? 0.30 : this.troopType === '弓兵' ? 0.05 : 0;
+        if (defKind === 'barb') return 0;
+        const m: Record<string, Record<string, number>> = { '步兵': { '弓兵': 0.15 }, '弓兵': { '骑兵': 0.15 }, '骑兵': { '步兵': 0.15 } };
+        return (m[this.troopType] && m[this.troopType][defKind]) || 0;
+    }
+
+    // 战损：按比例扣兵，伤兵入医院（容量内），超容阵亡；剩余 m.troops 在 finishMarch 返回
+    applyBattleLoss(m: March, pct: number): number {
+        const loss = Math.min(m.troops, Math.floor(m.troops * pct));
+        const wounded = Math.min(this.hospitalCap - this.hospital, loss);
+        this.hospital += wounded;
+        const dead = loss - wounded;
+        m.troops -= loss;
+        if (wounded > 0) this.log(`伤兵+${wounded}（医院 ${this.hospital}/${this.hospitalCap}）`);
+        if (dead > 0) this.log(`阵亡 ${dead}`);
+        return loss;
+    }
+
+    resolveAttack(m: March, o: MapObj): void {
+        const gb = this.generalBonus();
+        const ctr = this.counterBonus(o.kind === 'enemy' ? 'city' : 'barb');
+        const atkPow = m.troops * (1 + gb.attack / 100 + ctr);
+        const queueReport = (report: { title: string; lines: string[]; win: boolean }) => {
+            this._pendingBattle = report;
+            if (this._reportQueued) return;
+            this._reportQueued = true;
+            this.scheduleOnce(() => {
+                this._reportQueued = false;
+                this.lastBattle = this._pendingBattle;
+                this._pendingBattle = null;
+                if (this.lastBattle) this.showBattleReport();
+            }, 1.0);
+        };
+        if (o.kind === 'enemy') {
+            // 敌方领主城：守军 o.amount 防御，城级加成
+            const defPow = o.amount * (1 + o.level * 0.10);
+            const win = atkPow > defPow;
+            if (win) {
+                const loot = o.level * 5000 + Math.floor(o.amount * 0.5);
+                this.res.food += loot; this.res.gold += Math.floor(loot / 2); this.res.wood += Math.floor(loot / 3);
+                this.power += o.level * 400;
+                this.addPoints(o.level * 100, '攻城');
+                const loss = this.applyBattleLoss(m, 0.06);
+                o.amount = Math.max(0, o.amount - Math.floor(m.troops * 1.1));
+                this.log(`攻破${o.data.name}！夺 ${loot}食物 +${Math.floor(loot/2)}金币，战力+${o.level*400}`);
+                this.floatText(o.x, o.y, '攻城胜利!', '#5CD97A');
+                queueReport({ title: '攻城胜利', win: true, lines: [`目标：${o.data.name} Lv${o.level}`, `战果：${loot}食物 / ${Math.floor(loot/2)}金币 / ${Math.floor(loot/3)}木材`, `战损：${loss} 兵力（医院收治）`, `战力 +${o.level*400} · 积分 +${o.level*100}`] });
+                if (o.amount <= 0) this.captureEnemyCity(o);
+            } else {
+                const loss = this.applyBattleLoss(m, 0.30);
+                o.amount = Math.max(0, o.amount - Math.floor(m.troops * 0.3));
+                this.log(`攻城失败，${o.data.name}守军仍 ${o.amount}。`);
+                this.floatText(o.x, o.y, '攻城失败', '#E85C5C');
+                queueReport({ title: '攻城失败', win: false, lines: [`目标：${o.data.name} Lv${o.level}`, `结果：未能攻破，守军仍 ${o.amount}`, `战损：${loss} 兵力（医院收治）`] });
+            }
+        } else {
+            const defNeed = o.level * 800;
+            const win = atkPow > defNeed * (1 + gb.defense / 100);
+            if (win) {
+                const reward = o.level * 3000;
+                this.res.food += reward; this.res.gold += Math.floor(reward / 2);
+                this.power += o.level * 200;
+                this.addPoints(o.level * 60, '战斗');
+                const loss = this.applyBattleLoss(m, 0.05);
+                this.log(`击败野蛮人Lv.${o.level}！+${reward}食物 +${Math.floor(reward/2)}金币，战力+${o.level*200}`);
+                this.floatText(o.x, o.y, '胜利!', '#5CD97A');
+                queueReport({ title: '战斗胜利', win: true, lines: [`目标：野蛮人 Lv${o.level}`, `战果：${reward}食物 / ${Math.floor(reward/2)}金币`, `战损：${loss} 兵力（医院收治）`, `战力 +${o.level*200} · 积分 +${o.level*60}`] });
+                this.advanceMain('fight');
+                this.dailyCounts['d_fight'] = (this.dailyCounts['d_fight'] || 0) + 1;
+                o.node.destroy(); this.objs = this.objs.filter(x => x !== o);
+            } else {
+                const loss = this.applyBattleLoss(m, 0.25);
+                this.log('攻击失败，部队受损。');
+                this.floatText(o.x, o.y, '失败', '#E85C5C');
+                queueReport({ title: '战斗失败', win: false, lines: [`目标：野蛮人 Lv${o.level}`, `结果：未能击败`, `战损：${loss} 兵力（医院收治）`] });
+            }
+        }
+        this.saveGame();
+    }
+
+    markObjCaptured(o: MapObj): void {
+        if (!o.data) o.data = {};
+        o.data.captured = true;
+        const ring = o.node.getChildByName('EnemyRing');
+        if (ring) {
+            const rg = ring.getComponent(Graphics);
+            if (rg) { rg.clear(); rg.strokeColor = new Color().fromHEX('#3AA6FF'); rg.lineWidth = 40; rg.ellipse(0, 0, 1200, 500); rg.stroke(); }
+        }
+        const et = o.node.getChildByName('ET');
+        if (et) et.destroy();
+        if (!o.node.getChildByName('CapturedTag')) {
+            const tag = this.mk('CapturedTag', o.node, 0, 520, 520, 90);
+            this.rect(tag, '#2E6FD8', 235, 18);
+            this.lab(tag, '已占领', 42, '#FFFFFF');
+        }
+        if (o.kind === 'enemy') this.enemyCities = this.enemyCities.filter(x => x !== o);
+    }
+    captureEnemyCity(o: MapObj): void {
+        this.power += 1000; this.addPoints(500, '占领城');
+        this.res.gold += 20000;
+        this.markObjCaptured(o);
+        o.amount = 2000;
+        this.log(`占领${o.data.name}！+20000金币 战力+1000`);
+        this.floatText(o.x, o.y, '已占领!', '#F5C542');
+        this.advanceMain('capture');
+        this.saveGame();
+    }
+
+    finishMarch(i: number) {
+        const m = this.marches[i];
+        this.troops += m.troops; this.updateTroopLabel();
+        m.unit.destroy(); m.line.node.destroy();
+        if (m.prog) m.prog.destroy();
+        if (m.cart) m.cart.destroy(); // 采集车队随部队返回后销毁
+        this.marches.splice(i, 1);
+        this.refreshQueue();
+    }
+
+    floatText(x: number, y: number, text: string, hex: string) {
+        const n = this.mk('Float', this.mapView, x, y + 600, 2000, 400);
+        this.lab(n, text, 240, hex);
+        const op = n.addComponent(UIOpacity);
+        tween(n).by(1.2, { position: v3(0, 600, 0) }).start();
+        tween(op).delay(0.6).to(0.6, { opacity: 0 }).call(() => n.destroy()).start();
+    }
+
+    // ================= 主城 =================
+    buildCity() {
+        const size = this.viewSize();
+        this.cityRoot = this.mk('City', this.node, 0, 0, size.width, size.height);
+        this.cityRoot.active = false;
+        const bg = this.mk('CityBg', this.cityRoot, 0, 0, size.width, size.height);
+        const g = this.rect(bg, '#6FA84E');
+        g.fillColor = new Color().fromHEX('#7DB85A');
+        for (let i = 0; i < 40; i++) { g.circle((i*97)%720-360, (i*151)%1280-640, 20+(i%5)*8); g.fill(); }
+        // 城墙
+        const wall = this.mk('Wall', this.cityRoot, 0, -40, 660, 900);
+        const wg = wall.addComponent(Graphics);
+        wg.strokeColor = new Color().fromHEX('#9a8a6a'); wg.lineWidth = 14;
+        wg.roundRect(-330, -450, 660, 900, 30); wg.stroke();
+        const defs: [string, number, number, string][] = [
+            ['iso_hall', 0, 220, '主城'], ['iso_farm', -220, 60, '农田'], ['iso_lumber', 220, 60, '伐木场'],
+            ['iso_quarry', -220, -180, '采石场'], ['iso_gold', 220, -180, '金矿'], ['iso_barracks', 0, -20, '兵营'],
+            ['iso_forge', -110, -300, '铁匠铺'], ['iso_academy', 110, -300, '学院'], ['iso_alliance', 0, -390, '联盟中心'],
+        ];
+        defs.forEach(([spr, x, y, name]) => {
+            const b = this.mk(name, this.cityRoot, x, y, 170, 170);
+            this.spr(b, spr, 170, 170);
+            const lv = this.mk('Lv', b, 60, 70, 40, 30);
+            this.rect(lv, '#1A2230', 220, 8);
+            const lvl = this.lab(lv, '1', 16, '#F5C542');
+            const nm = this.mk('N', b, 0, -95, 150, 26);
+            this.lab(nm, name, 16, '#FFFFFF');
+            const rec = { kind: spr, node: b, level: 1, x, y, lvLabel: lvl, name } as any;
+            this.cityBuildings.push(rec);
+            b.on(Node.EventType.TOUCH_END, (e: EventTouch) => { e.propagationStopped = true; this.openBuilding(rec); }, this);
+        });
+    }
+
+    openBuilding(b: any) {
+        if (this.buildPanel) this.buildPanel.destroy();
+        this.buildPanel = this.mk('BPanel', this.hudRoot, 0, -250, 560, 300);
+        this.rect(this.buildPanel, '#1A2230', 240, 16);
+        this.animatePanel(this.buildPanel);
+        this.lab(this.mk('T', this.buildPanel, -80, 115, 360, 38), `${b.name} Lv.${b.level}`, 24, '#F5C542');
+        const cost = b.level * 2000;
+        const duration = Math.round(60 * Math.pow(2.2, b.level - 1));
+        const busy = !!this.buildJob;
+        const maxed = b.level >= 10;
+        const afford = this.res.food >= cost && this.res.wood >= cost;
+        const status = this.buildJob
+            ? `建造中：${this.buildJob.name} → Lv.${this.buildJob.targetLevel} · ${this.formatDuration((this.buildJob.endAt - Date.now()) / 1000)}`
+            : maxed ? '建筑已满级' : `升级消耗：食物${cost} 木材${cost} · ${this.formatDuration(duration)}`;
+        this.lab(this.mk('D', this.buildPanel, 0, 68, 500, 34), status, 16, this.buildJob ? '#7FDBFF' : '#B8C4D0');
+        const mkBtn = (name: string, x: number, y: number, text: string, hex: string, cb: () => void, enabled = true) => {
+            const n = this.mk(name, this.buildPanel, x, y, 150, 52);
+            this.rect(n, enabled ? hex : '#394650', 255, 10);
+            this.lab(n, text, 16, enabled ? '#FFFFFF' : '#8FB0B8');
+            if (enabled) this.btn(n, cb);
+        };
+        mkBtn('Up', -110, 12, maxed ? '已满级' : '升级', '#2E6FD8', () => { if (this.startBuildingUpgrade(b)) this.openBuilding(b); }, !busy && !maxed && afford);
+        if (this.buildJob) mkBtn('Speed', 110, 12, `加速 ×${this.speedups}`, '#B8860B', () => { this.useBuildSpeedup(); this.openBuilding(b); }, this.speedups > 0);
+        if (b.kind === 'iso_barracks') {
+            const remain = this.trainJob ? this.formatDuration((this.trainJob.endAt - Date.now()) / 1000) : '空闲';
+            mkBtn('Tr', -170, -62, this.trainJob ? '征兵中' : '征兵 500', '#C43A2A', () => { if (this.startTraining()) this.openBuilding(b); }, !this.trainJob && this.res.food >= 1000 && this.troops < this.troopCap());
+            mkBtn('Heal', 0, -62, '治疗 200', '#3B6F9C', () => {
+                if (this.hospital <= 0) { this.log(`医院无伤兵（${this.hospital}/${this.hospitalCap}）。`); return; }
+                const n = Math.min(this.hospital, 200, this.troopCap() - this.troops);
+                if (n <= 0) { this.log('兵力已满，无法治疗。'); return; }
+                this.hospital -= n; this.troops += n; this.updateTroopLabel(); this.saveGame();
+                this.log(`治疗 ${n} 名伤兵。剩余 ${this.hospital}/${this.hospitalCap}`); this.openBuilding(b);
+            }, this.hospital > 0 && this.troops < this.troopCap());
+            this.lab(this.mk('Hosp', this.buildPanel, 170, -62, 140, 52), `医院 ${this.hospital}/${this.hospitalCap}\n征兵 ${remain}`, 13, '#B8C4D0');
+        }
+        if (b.kind === 'iso_forge') {
+            const ironCost = 5 + this.forgeLevel * 2;
+            const goldCost = 5000 + this.forgeLevel * 2500;
+            mkBtn('Fg', 0, -62, '锻造装备', '#F5C542', () => this.craftEquipment(b), this.materials.iron >= ironCost && this.res.gold >= goldCost);
+            this.lab(this.mk('FgInfo', this.buildPanel, 0, -115, 500, 34), `装备 Lv.${this.forgeLevel} · 铁锭${ironCost} · 金币${goldCost}\n全统帅攻击/防御 +${this.forgeLevel * 2}%`, 14, '#B8C4D0');
+        }
+        const cl = this.mk('Cl', this.buildPanel, 235, 115, 50, 40);
+        this.rect(cl, '#684744', 255, 8); this.lab(cl, '×', 22);
+        this.btn(cl, () => { this.buildPanel.destroy(); this.buildPanel = null; });
+    }
+    craftEquipment(b: any): boolean {
+        const ironCost = 5 + this.forgeLevel * 2;
+        const goldCost = 5000 + this.forgeLevel * 2500;
+        if (this.materials.iron < ironCost || this.res.gold < goldCost) { this.log('锻造材料不足。'); return false; }
+        this.materials.iron -= ironCost; this.res.gold -= goldCost; this.forgeLevel++;
+        this.power += 300; this.updateRes(); this.updatePower(); this.saveGame();
+        this.log(`锻造完成！装备升至 Lv.${this.forgeLevel}，全统帅攻击/防御+${this.forgeLevel * 2}%`);
+        this.openBuilding(b);
+        return true;
+    }
+
+    // ================= HUD =================
+    buildHUD() {
+        this.hudRoot = this.mk('HUD', this.node, 0, 0, 720, 1280);
+        // 顶部安全区：头像+VIP+战力+5资源（整组随顶部安全区定位）
+        const topBar = this.mk('TopBar', this.hudRoot, 0, 0, 720, 180);
+        const av = this.mk('Avatar', topBar, -300, 0, 90, 90);
+        this.spr(av, 'lord_avatar', 90, 90);
+        const avRing = this.mk('AvRing', topBar, -300, 0, 96, 96);
+        const rg = avRing.addComponent(Graphics); rg.strokeColor = new Color().fromHEX('#F5C542'); rg.lineWidth = 3; rg.circle(0, 0, 46); rg.stroke();
+        const vip = this.mk('VIP', topBar, -258, -35, 44, 26);
+        this.rect(vip, '#F5C542', 255, 8); this.lab(vip, 'V' + this.vip, 15, '#1A2230');
+        this.powerLabel = this.lab(this.mk('Power', topBar, -280, -72, 190, 28), '战力 ' + this.power, 18, '#FFFFFF');
+        const resBar = this.mk('ResBar', topBar, 60, 0, 560, 60);
+        this.rect(resBar, '#1A2230', 200, 12);
+        const resDefs: [string, string, string][] = [['food', '粮', '#F5C542'], ['wood', '木', '#B8E986'], ['stone', '石', '#C0C8D0'], ['gold', '金', '#FFD700'], ['gem', '宝', '#7FDBFF'], ['points', '分', '#FF9E5E']];
+        resDefs.forEach(([k, icon, hex], i) => {
+            const x = -240 + i * 92;
+            this.lab(this.mk('I' + k, resBar, x - 18, 0, 26, 26), icon, 15, hex);
+            this.resLabels[k] = this.lab(this.mk('V' + k, resBar, x + 20, 0, 74, 26), this.fmt(this.res[k]), 14, hex);
+        });
+        // 右中功能钮（固定，不受安全区影响）
+        const sideBtns: [string, string, Function][] = [
+            ['btn_bag', '背包', () => this.openModule('bag')],
+            ['btn_activity', '活动', () => this.openModule('activity')],
+            ['btn_alliance', '联盟', () => this.openModule('alliance')],
+            ['btn_task', '任务', () => this.openModule('task')],
+        ];
+        sideBtns.forEach(([icon, name, cb], i) => {
+            const b = this.mk('Side' + i, this.hudRoot, 320, 320 - i * 80, 64, 64);
+            this.spr(b, icon, 64, 64); this.btn(b, cb);
+            this.lab(this.mk('SideName' + i, b, 0, -43, 70, 20), name, 13, '#FFFFFF');
+        });
+        // 中下：聊天面板（独立，随安全区适配到中下位置）
+        this.chatNode = this.mk('Chat', this.hudRoot, 0, 0, 330, 110);
+        this.rect(this.chatNode, '#0A141C', 150, 10);
+        // 底部安全区：锤子(图片)+队列+小地图+切换(图片)+兵力（让出底部主菜单）
+        const botBar = this.mk('BotBar', this.hudRoot, 0, 0, 720, 230);
+        const hammer = this.mk('Hammer', botBar, -300, 50, 84, 84);
+        this.spr(hammer, 'btn_build', 84, 84);
+        this.btn(hammer, () => this.openModule('build'));
+        this.queueNode = this.mk('Queue', botBar, -180, 50, 220, 120);
+        const mm = this.mk('Minimap', botBar, 290, 50, 130, 130);
+        this.rect(mm, '#0A141C', 220, 10);
+        this.minimapG = this.mk('MMG', mm, 0, 0, 120, 120).addComponent(Graphics);
+        mm.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
+            const p = e.getUILocation();
+            const box = mm.getComponent(UITransform).getBoundingBoxToWorld();
+            const nx = Math.max(0, Math.min(1, (p.x - box.x) / box.width));
+            const ny = Math.max(0, Math.min(1, (p.y - box.y) / box.height));
+            this.camPos = v2(nx * WORLD_W, ny * WORLD_H);
+            this.applyCam();
+        }, this);
+        const sw = this.mk('Switch', botBar, 290, -40, 130, 44);
+        this.spr(sw, 'btn_switch', 130, 44);
+        this.swLabel = this.lab(sw, '进入主城', 17);
+        this.btn(sw, () => this.toggleCity());
+        this.troopLabel = this.lab(this.mk('Troop', botBar, -300, 140, 160, 28), '兵力 ' + this.troops, 16, '#FFFFFF');
+        // 最底部：全屏横向常驻主菜单（主城/统帅/出征/联盟/赛季）
+        const menuBar = this.mk('MenuBar', this.hudRoot, 0, 0, 720, 92);
+        this.rect(menuBar, '#101C2A', 238, 0);
+        const menuDefs: [string, Function][] = [
+            ['主城', () => { this.closeModule(); if (!this.inCity) this.toggleCity(); }],
+            ['统帅', () => this.openMainTab('统帅')],
+            ['出征', () => this.openMainTab('出征')],
+            ['联盟', () => this.openModule('alliance')],
+            ['赛季', () => this.openMainTab('赛季')],
+        ];
+        menuDefs.forEach(([t, cb], i) => {
+            const b = this.mk('Menu' + i, menuBar, -288 + i * 144, 0, 116, 60);
+            this.rect(b, '#22344A', 245, 10);
+            this.lab(b, t, 18, '#FFFFFF');
+            this.btn(b, cb);
+        });
+        this.topBar = topBar; this.botBar = botBar; this.menuBar = menuBar;
+        this.pointsLabel = this.resLabels['points'];
+        this.layoutHud();
+        this.scheduleOnce(() => this.layoutHud(), 0);
+        view.on('canvas-resize', this.layoutHud, this);
+        this.updateRes();
+    }
+    topBar: Node = null; botBar: Node = null; menuBar: Node = null;
+    layoutHud() {
+        if (!this.topBar || !this.botBar || !this.menuBar) return;
+        const size = this.viewSize();
+        const topEdge = size.height / 2, botEdge = -size.height / 2;
+        const TOP_SAFE = 170, MENU_H = 92;
+        this.topBar.setPosition(0, topEdge - TOP_SAFE - 45);
+        this.worldRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
+        this.cityRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
+        this.hudRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
+        const menuY = botEdge + MENU_H / 2 + 4;
+        this.menuBar.setPosition(0, menuY);
+        this.botBar.setPosition(0, menuY + MENU_H / 2 + 115 + 10);
+        if (this.chatNode) this.chatNode.setPosition(0, menuY + MENU_H / 2 + 230 + 62);
+        this.applyCam();
+    }
+    swLabel: Label = null;
+    buildFlagMode = false;
+
+    toggleCity() {
+        this.inCity = !this.inCity;
+        if (this.inCity) this.visitedCity = true;
+        this.closeModule();
+        this.worldRoot.active = !this.inCity;
+        this.cityRoot.active = this.inCity;
+        this.swLabel.string = this.inCity ? '返回世界' : '进入主城';
+        this.hideSel();
+        if (this.buildPanel) { this.buildPanel.destroy(); this.buildPanel = null; }
+        this.log(this.inCity ? '进入主城。点击建筑升级/征兵。' : '返回世界地图。');
+    }
+
+    // 本地可玩的五个入口：数据只存在本次运行内，不冒充在线活动或联盟服务器。
+    modulePanel: Node = null;
+    bag = { food: 2, wood: 2, stone: 1, gold: 1 };
+    activityClaimed = false;
+    visitedCity = false;
+    allianceCredits = 0;
+    allianceDonations = 0;
+    taskClaimed: Record<string, boolean> = {};
+
+    closeModule() {
+        if (this.modulePanel) { this.modulePanel.destroy(); this.modulePanel = null; }
+    }
+    moduleAction(name: string, y: number, text: string, cb: () => void, enabled = true) {
+        const b = this.mk(name, this.modulePanel, 0, y, 480, 50);
+        this.rect(b, enabled ? '#3B6F9C' : '#394650', 245, 10);
+        this.lab(b, text, 17, enabled ? '#FFFFFF' : '#AAB9C3');
+        if (enabled) this.btn(b, cb);
+    }
+    openModule(kind: 'bag' | 'activity' | 'alliance' | 'task' | 'build') {
+        this.closeModule();
+        const title = {bag:'背包',activity:'活动',alliance:'联盟',task:'任务',build:'建造'}[kind];
+        const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
+        this.rect(panel, '#152638', 245, 18);
+        this.animatePanel(panel);
+        this.lab(this.mk('Title', panel, -80, 275, 300, 42), title, 26, '#F5C542');
+        const close = this.mk('Close', panel, 245, 275, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
+        this.btn(close, () => this.closeModule());
+        if (kind === 'bag') {
+            this.lab(this.mk('Hint', panel, 0, 220, 500, 30), '资源道具 · 每件使用后增加 1000 资源', 16);
+            const keys: ('food'|'wood'|'stone'|'gold')[] = ['food','wood','stone','gold'];
+            const names = {food:'食物',wood:'木材',stone:'石料',gold:'金币'};
+            keys.forEach((k,i) => this.moduleAction('Item'+k, 150-i*100,
+                `${names[k]} ×${this.bag[k]}      使用`, () => {
+                    if (this.bag[k] < 1) return;
+                    this.bag[k]--; this.res[k] += 1000; this.updateRes(); this.log(`使用${names[k]}道具 +1000`);
+                    this.openModule('bag');
+                }, this.bag[k] > 0));
+        } else if (kind === 'activity') {
+            this.lab(this.mk('Hint', panel, 0, 185, 510, 110), '本地演示活动：食物达到 50000 可领取一次奖励。\n不接入官方活动日程。', 17);
+            const ready = this.res.food >= 50000;
+            this.moduleAction('Claim', 20, this.activityClaimed ? '演示奖励已领取' : ready ? '领取 100 宝石 + 200 积分' : '食物达到 50000 后解锁', () => {
+                if (this.activityClaimed || !ready) return;
+                this.activityClaimed = true; this.res.gem += 100; this.addPoints(200, '活动'); this.updateRes(); this.log('活动奖励：宝石 +100，积分 +200'); this.openModule('activity');
+            }, ready && !this.activityClaimed);
+        } else if (kind === 'alliance') {
+            this.lab(this.mk('Hint', panel, 0, 195, 510, 110),
+                `联盟：${this.unionName}   旗帜：${this.flags.length}\n个人贡献：${this.allianceCredits}   本局捐献：${this.allianceDonations}/5`, 18);
+            this.moduleAction('Donate', 35, '捐献 1000 金币 · 获得 100 贡献', () => {
+                if (this.res.gold < 1000 || this.allianceDonations >= 5) return;
+                this.res.gold -= 1000; this.allianceDonations++; this.allianceCredits += 100;
+                this.updateRes(); this.log('联盟捐献成功'); this.openModule('alliance');
+            }, this.res.gold >= 1000 && this.allianceDonations < 5);
+            this.moduleAction('Flag', -55, '前往世界地图放置联盟旗帜', () => {
+                this.closeModule(); if (this.inCity) this.toggleCity();
+                this.buildFlagMode = true; this.log('点击地图空地放置联盟旗帜');
+            });
+        } else if (kind === 'task') {
+            // 任务分页：成长 / 每日 / 主线
+            const tabs: [string, string][] = [['grow', '成长'], ['daily', '每日'], ['main', '主线']];
+            const curTab = (this.taskTab || 'grow');
+            this.lab(this.mk('TabH', panel, 0, 228, 510, 34), '— 任务 —', 15, '#8FB0B8');
+            tabs.forEach(([id, name], i) => {
+                const tx = -160 + i * 160;
+                const tb = this.mk('Tab' + i, panel, tx, 195, 140, 48);
+                this.rect(tb, curTab === id ? '#2E6FD8' : '#22344A', 255, 10);
+                this.lab(tb, name, 16, curTab === id ? '#FFFFFF' : '#8FB0B8');
+                this.btn(tb, () => { this.taskTab = id; this.openModule('task'); });
+            });
+            if (curTab === 'grow') {
+                const tasks = [
+                    { id: 'power', label: '战力达到 12500', done: this.power >= 12500, reward: 50 },
+                    { id: 'city', label: '进入主城', done: this.visitedCity, reward: 30 },
+                    { id: 'flag', label: '建造一面旗帜', done: this.flags.length > 0, reward: 80 },
+                    { id: 'points', label: '获得 500 积分', done: this.points >= 500, reward: 120 },
+                ];
+                this.lab(this.mk('Hint', panel, 0, 150, 510, 30), '成长任务 · 奖励为本地模拟宝石+积分', 15);
+                tasks.forEach((t, i) => this.moduleAction('Task' + i, 95 - i * 80,
+                    `${t.label}   ${this.taskClaimed[t.id] ? '已领取' : t.done ? '领取 ' + t.reward : '进行中'}`,
+                    () => { if (!t.done || this.taskClaimed[t.id]) return;
+                        this.taskClaimed[t.id] = true; this.res.gem += t.reward; this.addPoints(Math.floor(t.reward * 1.5), '任务'); this.updateRes();
+                        this.log(`任务奖励：宝石 +${t.reward}，积分 +${Math.floor(t.reward*1.5)}`); this.openModule('task');
+                    }, t.done && !this.taskClaimed[t.id]));
+            } else if (curTab === 'daily') {
+                this.lab(this.mk('Hint', panel, 0, 150, 510, 30), '每日任务 · 每日刷新（本地演示）', 15);
+                this.dailyTasks.forEach((t, i) => {
+                    const cnt = Math.min(this.dailyCounts[t.id] || 0, t.need);
+                    const done = cnt >= t.need;
+                    this.moduleAction('Daily' + i, 95 - i * 80,
+                        `${t.label}  ${cnt}/${t.need}   ${this.dailyClaimed[t.id] ? '已领取' : done ? '领取 ' + t.reward : '进行中'}`,
+                        () => { if (!done || this.dailyClaimed[t.id]) return;
+                            this.dailyClaimed[t.id] = true; this.res.gem += t.reward; this.addPoints(Math.floor(t.reward * 1.2), '任务'); this.updateRes();
+                            this.log(`每日奖励：宝石 +${t.reward}`); this.openModule('task');
+                        }, done && !this.dailyClaimed[t.id]);
+                });
+                this.moduleAction('Reset', -240, '重置每日任务（演示）', () => {
+                    this.dailyCounts = {}; this.dailyClaimed = {};
+                    this.log('每日任务已重置。'); this.openModule('task');
+                });
+            } else {
+                // 主线 tab：内嵌章节进度
+                const ch = this.mainChapters[this.mainChapter - 1];
+                if (!ch) {
+                    this.lab(this.mk('Done', panel, 0, 60, 500, 50), '主线已全部完成！', 20, '#5CD97A');
+                } else {
+                    this.lab(this.mk('MTitle', panel, 0, 150, 510, 32), ch.name, 18, '#F5C542');
+                    ch.steps.forEach((s, i) => {
+                        const cur = i === this.mainStep;
+                        const done = i < this.mainStep;
+                        const cnt = done ? s.need : (this.mainCounts[s.type] || 0);
+                        this.moduleAction('MT' + i, 100 - i * 62,
+                            `${done ? '✓' : (cur ? '▶ ' : '')}${s.label} ${Math.min(cnt, s.need)}/${s.need}`,
+                            () => this.openMainTask(), done || cur);
+                    });
+                }
+                this.moduleAction('MainGo', -250, '主线详情 / 前往目标', () => this.openMainTask());
+            }
+        } else {
+            const options = this.cityBuildings.slice(0, 5);
+            this.lab(this.mk('Hint', panel, 0, 230, 510, 32), '选择建筑进入主城升级 · 世界地图可建旗帜', 16);
+            options.forEach((b,i) => this.moduleAction('Build'+i, 155-i*80,
+                `${['主城','农田','伐木场','采石场','金矿'][i]} Lv.${b.level} · 前往`, () => {
+                    this.closeModule(); if (!this.inCity) this.toggleCity(); this.openBuilding(b);
+                }));
+            this.moduleAction('WorldFlag', -265, '建造联盟旗帜', () => {
+                this.closeModule(); if (this.inCity) this.toggleCity();
+                this.buildFlagMode = true; this.log('点击地图空地放置联盟旗帜');
+            });
+        }
+    }
+    openUnion() { this.openModule('alliance'); }
+
+    // ================= 积分系统（万国觉醒风格） =================
+    addPoints(n: number, why = '') {
+        this.points += n; this.res.points = this.points;
+        if (this.pointsLabel) this.pointsLabel.string = this.fmt(this.points);
+        if (why) this.log(`${why} 积分 +${n}`);
+    }
+    openPointsShop() {
+        this.closeModule();
+        const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
+        this.rect(panel, '#152638', 245, 18);
+        this.animatePanel(panel);
+        this.lab(this.mk('Title', panel, -70, 275, 300, 42), '积分商店', 26, '#F5C542');
+        this.lab(this.mk('Pt', panel, 190, 275, 120, 32), '积分 ' + this.fmt(this.points), 16, '#FF9E5E');
+        const close = this.mk('Close', panel, 245, 275, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
+        this.btn(close, () => this.closeModule());
+        this.lab(this.mk('Hint', panel, 0, 225, 510, 34), '用积分兑换资源与道具 · 积分来自战斗/任务/采集', 15);
+        this.pointsShop.forEach((it, i) => {
+            const col = i % 2, row = Math.floor(i / 2);
+            const bx = -130 + col * 260, by = 130 - row * 150;
+            this.moduleAction('PS' + i, 0, '', () => {}, false);
+            // 独立商品卡
+            const card = this.mk('PSc' + i, panel, bx, by, 230, 130);
+            this.rect(card, '#22344A', 245, 12);
+            this.lab(this.mk('PSn' + i, card, 0, 38, 210, 28), it.name, 15, '#FFFFFF');
+            const afford = this.points >= it.cost;
+            const buy = this.mk('PSb' + i, card, 0, -28, 180, 44);
+            this.rect(buy, afford ? '#2E6FD8' : '#3A4658', 255, 10);
+            this.lab(buy, `${it.cost} 积分`, 16, afford ? '#FFFFFF' : '#8FB0B8');
+            this.btn(buy, () => {
+                if (this.points < it.cost) { this.log('积分不足。'); return; }
+                this.points -= it.cost; this.res.points = this.points;
+                if (this.pointsLabel) this.pointsLabel.string = this.fmt(this.points);
+                if (it.kind === 'food' || it.kind === 'wood' || it.kind === 'gold' || it.kind === 'gem') {
+                    this.res[it.kind] += it.val; this.updateRes();
+                } else if (it.kind === 'mat_iron') {
+                    this.materials.iron = (this.materials.iron || 0) + it.val;
+                } else if (it.kind === 'speed') {
+                    this.speedups = (this.speedups || 0) + it.val;
+                }
+                this.log(`兑换成功：${it.name}`);
+                this.openPointsShop();
+            });
+        });
+        this.lab(this.mk('Foot', panel, 0, -250, 510, 30), `材料：铁锭 ${this.materials.iron || 0} · 加速 ${this.speedups || 0}`, 14, '#8FB0B8');
+    }
+
+    // ================= 抽奖系统（英雄招募，万国觉醒风格） =================
+    gachaResultPanel: Node = null;
+    openGacha() {
+        this.closeModule();
+        const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
+        this.rect(panel, '#152638', 245, 18);
+        this.animatePanel(panel);
+        this.lab(this.mk('Title', panel, -80, 275, 300, 42), '英雄招募', 26, '#F5C542');
+        this.lab(this.mk('Gem', panel, 200, 275, 130, 32), '宝石 ' + this.fmt(this.res.gem), 16, '#7FDBFF');
+        const close = this.mk('Close', panel, 245, 275, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
+        this.btn(close, () => this.closeModule());
+        this.lab(this.mk('Hint', panel, 0, 220, 510, 70),
+            `招募武将增强阵容 · 已招募 ${this.gachaCount} 次\n保底：每 10 抽必得武将（当前 ${this.gachaPity}/10）`, 16, '#B8C4D0');
+        // 单抽 / 十连
+        const b1 = this.mk('G1', panel, -115, 120, 200, 74);
+        this.rect(b1, this.res.gem >= 200 ? '#2E6FD8' : '#3A4658', 255, 12);
+        this.lab(b1, '单抽 200💎', 18, this.res.gem >= 200 ? '#FFFFFF' : '#8FB0B8');
+        this.btn(b1, () => this.doGacha(1));
+        const b10 = this.mk('G10', panel, 115, 120, 200, 74);
+        this.rect(b10, this.res.gem >= 1800 ? '#B8860B' : '#3A4658', 255, 12);
+        this.lab(b10, '十连 1800💎', 18, this.res.gem >= 1800 ? '#FFFFFF' : '#8FB0B8');
+        this.btn(b10, () => this.doGacha(10));
+        // 碎片一览
+        this.lab(this.mk('SH', panel, 0, 60, 510, 30), '— 武将碎片（升级/升星用） —', 15, '#8FB0B8');
+        this.generals.forEach((g, i) => {
+            const col = i % 2, row = Math.floor(i / 2);
+            const cx = -130 + col * 260, cy = 15 - row * 62;
+            const card = this.mk('GC' + i, panel, cx, cy, 230, 52);
+            this.rect(card, '#22344A', 245, 10);
+            const ag = card.addComponent(Graphics);
+            ag.fillColor = new Color().fromHEX(g.hex); ag.circle(-88, 0, 20); ag.fill();
+            this.lab(this.mk('GN' + i, card, -30, 10, 200, 24), g.name, 14, '#FFFFFF');
+            this.lab(this.mk('GS' + i, card, -30, -14, 200, 20), `碎片 ${this.heroShards[g.id] || 0} · Lv${g.lv}`, 12, '#9FC3D6');
+        });
+        this.moduleAction('Hero', -215, '武将编成（统帅）', () => this.openMainTab('统帅'));
+    }
+    doGacha(times: number) {
+        const cost = times === 10 ? 1800 : 200;
+        if (this.res.gem < cost) { this.log(`宝石不足，需要 ${cost}。`); this.floatText(12000, 12000, '宝石不足', '#E85C5C'); return; }
+        this.res.gem -= cost; this.updateRes();
+        const results: { text: string; rarity: string }[] = [];
+        let gotHero = false;
+        for (let i = 0; i < times; i++) {
+            const r = this.rollGacha();
+            results.push(r);
+            if (r.hero) gotHero = true;
+        }
+        this.gachaCount += times;
+        this.dailyCounts['d_gacha'] = (this.dailyCounts['d_gacha'] || 0) + times;
+        this.saveGame();
+        this.log(`招募${times}连：${gotHero ? '获得武将!' : '未出武将'}`);
+        this.showGachaResult(results, times);
+    }
+    rollGacha(): { text: string; hero?: boolean; rarity: string } {
+        // 保底：每10抽必出武将
+        if (Math.random() < 0.12 || this.gachaPity >= 9) {
+            this.gachaPity = 0;
+            const g = this.generals[Math.floor(Math.random() * this.generals.length)];
+            this.heroShards[g.id] = (this.heroShards[g.id] || 0) + 10;
+            this.power += 120; this.updatePower();
+            return { text: `武将 ${g.name} ★${g.star}（碎片+10）`, hero: true, rarity: '金' };
+        } else {
+            this.gachaPity++;
+            const r2 = Math.random();
+            if (r2 < 0.35) {
+                const t = ['food', 'wood', 'stone', 'gold'][Math.floor(Math.random() * 4)];
+                const amt = [5000, 5000, 3000, 3000][['food', 'wood', 'stone', 'gold'].indexOf(t)];
+                this.res[t] += amt; this.updateRes();
+                return { text: `${ { food: '食物', wood: '木材', stone: '石料', gold: '金币' }[t] } +${amt}`, rarity: '蓝' };
+            } else if (r2 < 0.7) {
+                const g = this.generals[Math.floor(Math.random() * this.generals.length)];
+                const s = 3 + Math.floor(Math.random() * 3);
+                this.heroShards[g.id] = (this.heroShards[g.id] || 0) + s;
+                return { text: `${g.name} 碎片 +${s}`, rarity: '蓝' };
+            } else {
+                const g2 = 20 + Math.floor(Math.random() * 30);
+                this.res.gem += g2; this.updateRes();
+                return { text: `宝石 +${g2}`, rarity: '蓝' };
+            }
+        }
+    }
+    showGachaResult(results: { text: string; rarity: string }[], times: number) {
+        this.closeModule();
+        const panel = this.modulePanel = this.mk('GachaResult', this.hudRoot, 0, 0, 570, 660);
+        this.rect(panel, '#152638', 245, 18);
+        this.animatePanel(panel);
+        this.lab(this.mk('Title', panel, 0, 275, 400, 42), `${times === 10 ? '十连' : '单抽'}结果`, 26, '#F5C542');
+        const close = this.mk('Close', panel, 245, 275, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
+        this.btn(close, () => this.closeModule());
+        // 结果网格（单抽1格，十连10格）
+        results.forEach((r, i) => {
+            const col = i % 2, row = Math.floor(i / 2);
+            const cx = -130 + col * 260, cy = 190 - row * 80;
+            const card = this.mk('R' + i, panel, cx, cy, 230, 68);
+            this.rect(card, r.rarity === '金' ? '#B8860B' : r.rarity === '紫' ? '#7B5AA6' : '#22344A', 245, 10);
+            this.lab(this.mk('RT' + i, card, 0, 10, 210, 26), r.text, 13, r.rarity === '金' ? '#F5C542' : '#FFFFFF');
+            this.lab(this.mk('RR' + i, card, 0, -16, 210, 20), r.rarity === '金' ? '★ 武将' : '普通', 11, '#9FC3D6');
+        });
+        this.moduleAction('Again', -255, times === 10 ? '再抽十连（1800💎）' : '再抽单抽（200💎）', () => this.doGacha(times), this.res.gem >= (times === 10 ? 1800 : 200));
+        this.moduleAction('Back', -320, '返回招募', () => this.openGacha());
+    }
+
+    // ================= 英雄详情 / 升级（万国觉醒风格） =================
+    openHeroDetail(id: string) {
+        const g = this.generals.find(x => x.id === id);
+        if (!g) return;
+        this.closeModule();
+        const panel = this.modulePanel = this.mk('HeroDetail', this.hudRoot, 0, 0, 570, 660);
+        this.rect(panel, '#152638', 245, 18);
+        this.animatePanel(panel);
+        this.lab(this.mk('Title', panel, -60, 275, 360, 42), g.name, 26, '#F5C542');
+        this.lab(this.mk('Star', panel, 200, 275, 100, 32), '★' + g.star, 18, '#F5C542');
+        const close = this.mk('Close', panel, 245, 275, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
+        this.btn(close, () => this.closeModule());
+        // 大头像
+        const av = this.mk('HAv', panel, 0, 175, 120, 120);
+        this.rect(av, g.hex, 255, 16);
+        const ag = av.addComponent(Graphics);
+        ag.strokeColor = new Color().fromHEX('#F5C542'); ag.lineWidth = 3; ag.circle(0, 0, 56); ag.stroke();
+        this.lab(this.mk('HT', panel, 0, 130, 120, 26), g.type, 14, '#B8C4D0');
+        // 属性
+        const bonus = this.generalBonus();
+        const gb = this.generalBonus();
+        const line = `等级 Lv.${g.lv} · 碎片 ${this.heroShards[g.id] || 0}\n技能：${g.skill}\n战力 ${g.power + g.lv * 150} · 上阵加成 ${g.type === '弓兵' ? '攻击+6%' : g.type === '步兵' ? '防御+8%' : g.type === '谋士' ? '采集+8%' : '移速+10%'}`;
+        this.lab(this.mk('HInfo', panel, 0, 20, 500, 120), line, 17, '#EAF6F6');
+        // 升级（消耗碎片）
+        const shards = this.heroShards[g.id] || 0;
+        const need = 10 + g.lv * 5;
+        const up = this.mk('HUp', panel, -115, -80, 200, 60);
+        this.rect(up, shards >= need ? '#2E6FD8' : '#3A4658', 255, 10);
+        this.lab(up, `升级（碎片 ${need}）`, 15, shards >= need ? '#FFFFFF' : '#8FB0B8');
+        this.btn(up, () => {
+            if ((this.heroShards[g.id] || 0) < need) { this.log(`碎片不足，需要 ${need}。`); return; }
+            this.heroShards[g.id] -= need; g.lv++;
+            this.power += 150; this.updatePower(); this.saveGame();
+            this.log(`${g.name} 升到 Lv${g.lv}，战力+150`);
+            this.openHeroDetail(id);
+        });
+        // 上阵切换
+        const tog = this.mk('HTog', panel, 115, -80, 200, 60);
+        this.rect(tog, g.on ? '#5A8A3C' : '#3A4658', 255, 10);
+        this.lab(tog, g.on ? '已上阵' : '上阵', 15, g.on ? '#FFFFFF' : '#B8C4D0');
+        this.btn(tog, () => {
+            if (g.on) { g.on = false; if (this.activeGeneralId === g.id) this.activeGeneralId = null; }
+            else { this.generals.forEach(x => x.on = false); g.on = true; this.activeGeneralId = g.id; }
+            this.log(`${g.name} ${g.on ? '上阵' : '下阵'}`);
+            this.saveGame();
+            this.openHeroDetail(id);
+        });
+        this.moduleAction('Back', -250, '返回武将编成', () => this.openMainTab('统帅'));
+    }
+
+    // ================= 战斗报告（万国觉醒风格结算浮层） =================
+    showBattleReport() {
+        if (!this.lastBattle) return;
+        const b = this.lastBattle;
+        this.closeModule();
+        const panel = this.modulePanel = this.mk('BattleReport', this.hudRoot, 0, 0, 570, 660);
+        this.rect(panel, '#152638', 245, 18);
+        this.animatePanel(panel);
+        this.lab(this.mk('Title', panel, 0, 275, 420, 42), b.title, 28, b.win ? '#5CD97A' : '#E85C5C');
+        const close = this.mk('Close', panel, 245, 275, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
+        this.btn(close, () => { this.lastBattle = null; this.closeModule(); });
+        // 战果图标区
+        const icon = this.mk('BIcon', panel, 0, 185, 100, 100);
+        this.rect(icon, b.win ? '#2E5A3C' : '#5A2E2E', 245, 16);
+        this.lab(this.mk('BI', icon, 0, 0, 90, 60), b.win ? '胜' : '败', 40, b.win ? '#5CD97A' : '#E85C5C');
+        b.lines.forEach((ln, i) => {
+            this.lab(this.mk('BL' + i, panel, 0, 100 - i * 48, 500, 40), ln, 16, '#EAF6F6');
+        });
+        this.moduleAction('OK', -255, '确定', () => { this.lastBattle = null; this.closeModule(); });
+    }
+
+    // ================= 主线任务（章节推进，万国觉醒风格） =================
+    advanceMain(type: string) {
+        const ch = this.mainChapters[this.mainChapter - 1];
+        if (!ch) { this.log('主线已全部完成！'); return; }
+        const step = ch.steps[this.mainStep];
+        if (!step || step.type !== type) return;
+        this.mainCounts[type] = (this.mainCounts[type] || 0) + 1;
+        if (this.mainCounts[type] >= step.need) {
+            this.mainCounts[type] = 0;
+            this.mainStep++;
+            this.log(`主线进度：${step.label} 完成！`);
+            if (this.mainStep >= ch.steps.length) {
+                const r = ch.reward;
+                this.res.gem += r.gem; this.power += r.power;
+                this.addPoints(r.points, '主线');
+                this.updateRes(); this.updatePower();
+                this.log(`🎉 ${ch.name} 完成！宝石+${r.gem} 积分+${r.points} 战力+${r.power}`);
+                this.floatText(this.cityPos.x, this.cityPos.y, '章节完成!', '#F5C542');
+                this.mainChapter++; this.mainStep = 0; this.mainCounts = {};
+            }
+        }
+    }
+    openMainTask() {
+        this.closeModule();
+        const panel = this.modulePanel = this.mk('MainTask', this.hudRoot, 0, 0, 570, 660);
+        this.rect(panel, '#152638', 245, 18);
+        this.animatePanel(panel);
+        const ch = this.mainChapters[this.mainChapter - 1];
+        const title = ch ? `主线 · ${ch.name}` : '主线 · 已全部完成';
+        this.lab(this.mk('Title', panel, -70, 275, 380, 42), title, 24, '#F5C542');
+        this.lab(this.mk('Ch', panel, 200, 275, 120, 32), `第${this.mainChapter}章`, 15, '#8FB0B8');
+        const close = this.mk('Close', panel, 245, 275, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
+        this.btn(close, () => this.closeModule());
+        if (!ch) {
+            this.lab(this.mk('Done', panel, 0, 60, 500, 60), '全部章节完成，主线圆满！', 22, '#5CD97A');
+            this.moduleAction('Back', -200, '返回', () => this.closeModule());
+            return;
+        }
+        // 当前章节步骤列表
+        this.lab(this.mk('StepH', panel, 0, 225, 510, 30), '— 章节目标 —', 15, '#8FB0B8');
+        ch.steps.forEach((s, i) => {
+            const cur = i === this.mainStep;
+            const cnt = this.mainCounts[s.type] || 0;
+            const done = i < this.mainStep;
+            const prog = done ? s.need : cnt;
+            const y = 175 - i * 64;
+            const row = this.mk('MS' + i, panel, 0, y, 480, 54);
+            this.rect(row, done ? '#2E5A3C' : cur ? '#2E6FD8' : '#22344A', 245, 10);
+            const icon = this.mk('MI' + i, row, -200, 0, 34, 34);
+            this.rect(icon, done ? '#5CD97A' : '#3A4658', 255, 8);
+            this.lab(icon, done ? '✓' : String(i + 1), 18, done ? '#1A2230' : '#FFFFFF');
+            this.lab(this.mk('ML' + i, row, -60, 8, 340, 26), s.label, 15, done ? '#8FB0B8' : '#FFFFFF');
+            this.lab(this.mk('MP' + i, row, -60, -18, 340, 20), `进度 ${Math.min(prog, s.need)}/${s.need}`, 12, '#9FC3D6');
+        });
+        // 章节奖励
+        this.lab(this.mk('Reward', panel, 0, -60, 510, 30),
+            `章节奖励：宝石+${ch.reward.gem} · 积分+${ch.reward.points} · 战力+${ch.reward.power}`, 15, '#F5C542');
+        this.moduleAction('Go', -130, '前往目标（世界地图）', () => {
+            this.closeModule(); if (this.inCity) this.toggleCity();
+            this.log('前往主线目标区域。');
+        });
+    }
+
+    // 兵种/武将战力加成（万国觉醒风格）
+    troopBonus(): number {
+        const tb: Record<string, number> = { '步兵': 0.1, '弓兵': 0.12, '骑兵': 0.15, '攻城车': 0.18 };
+        return Math.round((tb[this.troopType] || 0) * 100);
+    }
+    generalBonus(): { attack: number; defense: number; gather: number; speed: number } {
+        const g = this.generals.find(x => x.on);
+        if (!g) return { attack: 0, defense: 0, gather: 0, speed: 0 };
+        return { attack: (g.type === '弓兵' ? 6 : g.type === '谋士' ? 2 : 0) + this.forgeLevel * 2,
+                 defense: (g.type === '步兵' ? 8 : 0) + this.forgeLevel * 2,
+                 gather: g.type === '谋士' ? 8 : 0,
+                 speed: g.type === '骑兵' ? 10 : 0 };
+    }
+
+    // 底部主菜单信息面板（统帅/出征/赛季，本地演示）
+    openMainTab(kind: string) {
+        this.closeModule();
+        const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
+        this.rect(panel, '#152638', 245, 18);
+        this.animatePanel(panel);
+        this.lab(this.mk('Title', panel, -80, 275, 300, 42), kind, 26, '#F5C542');
+        const close = this.mk('Close', panel, 245, 275, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
+        this.btn(close, () => this.closeModule());
+        if (kind === '统帅') {
+            this.lab(this.mk('Hint', panel, 0, 230, 510, 60), `统帅等级 V${this.vip} · 兵力 ${this.troops}\n战力 ${this.power} · 积分 ${this.fmt(this.points)} · 医院 ${this.hospital}/${this.hospitalCap}`, 18);
+            this.lab(this.mk('GT', panel, 0, 175, 510, 30), '— 武将编成（上阵1名加成战斗） —', 15, '#8FB0B8');
+            this.generals.forEach((g, i) => {
+                const y = 120 - i * 78;
+                const row = this.mk('GR' + i, panel, 0, y, 500, 70);
+                this.rect(row, g.on ? '#2E6FD8' : '#22344A', 240, 12);
+                // 头像（程序绘制占位，后续可替换为生成图片）
+                const av = this.mk('GA' + i, row, -205, 0, 56, 56);
+                const ag = av.addComponent(Graphics);
+                ag.fillColor = new Color().fromHEX(g.hex); ag.circle(0, 0, 27); ag.fill();
+                ag.strokeColor = new Color().fromHEX('#F5C542'); ag.lineWidth = 2; ag.circle(0, 0, 27); ag.stroke();
+                this.lab(this.mk('GN' + i, row, -70, 10, 220, 26), g.name + ' ★' + g.star, 15, '#FFFFFF');
+                this.lab(this.mk('GS' + i, row, -70, -18, 240, 22), g.skill, 12, '#9FC3D6');
+                const tog = this.mk('GT' + i, row, 190, 0, 90, 44);
+                this.rect(tog, g.on ? '#5A8A3C' : '#3A4658', 255, 10);
+                this.lab(tog, g.on ? '已上阵' : '上阵', 14, '#FFFFFF');
+                this.btn(tog, () => {
+                    if (g.on) { g.on = false; if (this.activeGeneralId === g.id) this.activeGeneralId = null; }
+                    else { this.generals.forEach(x => x.on = false); g.on = true; this.activeGeneralId = g.id; }
+                    this.log(`${g.name} ${g.on ? '上阵' : '下阵'}`);
+            this.saveGame();
+                    this.openMainTab('统帅');
+                });
+            });
+            this.moduleAction('Story', -140, '查看剧情（Storylet 浮层）', () => this.openStorylet());
+            this.moduleAction('Shop', -205, '打开积分商店', () => this.openPointsShop());
+            this.moduleAction('Gacha', -270, '英雄招募（抽奖）', () => this.openGacha());
+        } else if (kind === '出征') {
+            const active = this.marches;
+            this.lab(this.mk('Hint', panel, 0, 235, 510, 34), active.length ? `当前 ${active.length} 支行军` : '暂无行军。点击地图资源点/野蛮人即可出征。', 16);
+            // 兵种选择（万国觉醒：步兵/弓兵/骑兵/攻城车）
+            this.lab(this.mk('TT', panel, 0, 190, 510, 30), '— 选择出征兵种 —', 15, '#8FB0B8');
+            this.troopTypes.forEach((t, i) => {
+                const bx = -165 + i * 110;
+                const b = this.mk('TB' + i, panel, bx, 140, 100, 60);
+                this.rect(b, this.troopType === t ? '#2E6FD8' : '#22344A', 255, 10);
+                this.lab(b, t, 15, this.troopType === t ? '#FFFFFF' : '#8FB0B8');
+                this.btn(b, () => { this.troopType = t; this.log('出征兵种：' + t); this.openMainTab('出征'); });
+            });
+            this.lab(this.mk('TInfo', panel, 0, 95, 510, 30), `当前兵种：${this.troopType} · 战力加成 ${this.troopBonus()}`, 15, '#B8C4D0');
+            if (active.length === 0) this.moduleAction('Empty', 0, '出征队列：空闲', () => {}, false);
+            active.slice(0, 3).forEach((m, i) => {
+                const act = m.returning ? '返回' : m.action === 'gather' ? '采集' : m.action === 'attack' ? '攻击' : '集结';
+                this.moduleAction('M' + i, -70 - i * 60, `${act}中 ${Math.floor(Math.min(1, m.t) * 100)}%`, () => {}, false);
+            });
+        } else if (kind === '赛季') {
+            this.lab(this.mk('Hint', panel, 0, 175, 510, 110), `赛季 S1 · 本地演示\n联盟旗帜：${this.flags.length} 面\n个人贡献：${this.allianceCredits}`, 18);
+            this.moduleAction('Story', -30, '播放剧情（Storylet 浮层）', () => this.openStorylet());
+            this.moduleAction('Season', -120, '赛季奖励（演示，未开启）', () => this.log('赛季奖励未开启。'), false);
+        }
+    }
+
+    // 右侧 AI 短剧剧情浮层（Storylet，不绘制播放器，预留右侧位置）
+    storyletPanel: Node = null;
+    openStorylet() {
+        this.closeModule();
+        if (this.storyletPanel) { this.storyletPanel.destroy(); this.storyletPanel = null; }
+        const sp = this.storyletPanel = this.mk('Storylet', this.hudRoot, 250, 0, 260, 720);
+        this.rect(sp, '#152638', 240, 14);
+        this.animatePanel(sp);
+        this.lab(this.mk('STitle', sp, -30, 330, 180, 34), 'AI短剧·剧情', 19, '#F5C542');
+        const cl = this.mk('SClose', sp, 95, 330, 40, 36);
+        this.rect(cl, '#684744', 255, 8); this.lab(cl, '×', 22);
+        this.btn(cl, () => { this.storyletPanel.destroy(); this.storyletPanel = null; });
+        const portrait = this.mk('Portrait', sp, 0, 140, 130, 170);
+        this.rect(portrait, '#2A3A50', 245, 12);
+        this.lab(this.mk('PName', sp, 0, 205, 120, 26), '盟主·织网者', 14, '#8FB0B8');
+        this.lab(this.mk('SDialog', sp, 0, -60, 220, 240), '【盟主】侦察兵回报：\n前方关卡有敌军集结，\n我们是否立即推进？\n\n（剧情浮层 · 不绘制播放器）', 15, '#EAF6F6');
+        const o1 = this.mk('SOpt1', sp, 0, -250, 200, 48);
+        this.rect(o1, '#3B6F9C', 255, 10); this.lab(o1, '继续剧情', 16);
+        this.btn(o1, () => { this.log('剧情继续（本地演示）'); this.storyletPanel.destroy(); this.storyletPanel = null; });
+        const o2 = this.mk('SOpt2', sp, 0, -310, 200, 48);
+        this.rect(o2, '#5A8A3C', 255, 10); this.lab(o2, '前往目标', 16);
+        this.btn(o2, () => { this.log('前往目标（本地演示）'); this.storyletPanel.destroy(); this.storyletPanel = null; });
+    }
+
+    tryBuildFlag(x: number, y: number): boolean {
+        const near = this.flags.some(f => Math.hypot(f.x - x, f.y - y) < 3200) || Math.hypot(this.cityPos.x - x, this.cityPos.y - y) < 3200;
+        if (!near) { this.log('旗帜必须与现有领土连通！'); this.floatText(x, y, '不连通', '#E85C5C'); return false; }
+        if (this.res.gold < 20000) { this.log('金币不足20000。'); return false; }
+        this.res.gold -= 20000; this.updateRes();
+        this.addFlag(Math.round(x), Math.round(y));
+        this.power += 200; this.updatePower();
+        this.advanceMain('flag');
+        this.saveGame();
+        return true;
+    }
+
+    // ================= 存档 / 城市计时队列 / 产出 =================
+    todayKey(): string {
+        const d = new Date();
+        return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    }
+    ensureDailyReset() {
+        const today = this.todayKey();
+        if (this.dailyDate === today) return;
+        this.dailyDate = today;
+        this.dailyCounts = {};
+        this.dailyClaimed = {};
+        this.saveGame();
+    }
+    resourceCap(): number {
+        const hall = this.cityBuildings.find(b => b.kind === 'iso_hall');
+        return 200000 + (hall ? hall.level : 1) * 100000;
+    }
+    troopCap(): number {
+        const hall = this.cityBuildings.find(b => b.kind === 'iso_hall');
+        return 5000 + (hall ? hall.level : 1) * 1000;
+    }
+    productionPerSec(): number {
+        return this.cityBuildings.reduce((s, b) => s + b.level, 0) * 10;
+    }
+    updateBuildJob() {
+        if (!this.buildJob || Date.now() < this.buildJob.endAt) return;
+        const job = this.buildJob;
+        const b = this.cityBuildings.find(x => x.kind === job.kind);
+        this.buildJob = null;
+        if (!b) { this.saveGame(); return; }
+        b.level = Math.max(b.level, job.targetLevel);
+        if (b.lvLabel) b.lvLabel.string = '' + b.level;
+        this.power += 300; this.updatePower();
+        this.dailyCounts.d_build = (this.dailyCounts.d_build || 0) + 1;
+        this.log(`${job.name} 建造完成，升至 Lv.${b.level}，战力+300`);
+        this.floatText(this.cityPos.x, this.cityPos.y, '建造完成!', '#5CD97A');
+        if (this.buildPanel && this.inCity) this.openBuilding(b);
+        this.refreshQueue();
+        this.saveGame();
+    }
+    updateTrainJob() {
+        if (!this.trainJob || Date.now() < this.trainJob.endAt) return;
+        const job = this.trainJob;
+        this.trainJob = null;
+        this.troops += job.count; this.updateTroopLabel();
+        this.log(`征兵完成，兵力+${job.count}`);
+        if (this.buildPanel && this.inCity) {
+            const b = this.cityBuildings.find(x => x.kind === 'iso_barracks');
+            if (b) this.openBuilding(b);
+        }
+        this.refreshQueue();
+        this.saveGame();
+    }
+    startBuildingUpgrade(b: any): boolean {
+        if (this.buildJob) { this.log('建造队列忙碌中，请等待当前建筑完成。'); return false; }
+        if (b.level >= 10) { this.log('建筑已达到最高等级。'); return false; }
+        const cost = b.level * 2000;
+        if (this.res.food < cost || this.res.wood < cost) { this.log('资源不足，无法升级。'); return false; }
+        this.res.food -= cost; this.res.wood -= cost;
+        this.buildJob = { kind: b.kind, name: b.name, targetLevel: b.level + 1, endAt: Date.now() + Math.round(60 * Math.pow(2.2, b.level - 1)) * 1000 };
+        this.updateRes();
+        this.log(`${b.name} 开始升级，完成后升至 Lv.${b.level + 1}`);
+        this.refreshQueue();
+        this.saveGame();
+        return true;
+    }
+    startTraining(): boolean {
+        if (this.trainJob) { this.log('征兵队列忙碌中，请等待当前批次完成。'); return false; }
+        if (this.troops + 500 > this.troopCap()) { this.log('兵力容量不足，请先升级主城。'); return false; }
+        if (this.res.food < 1000) { this.log('食物不足。'); return false; }
+        this.res.food -= 1000;
+        this.trainJob = { count: 500, endAt: Date.now() + 30000 };
+        this.updateRes();
+        this.log('开始征兵，30 秒后完成 500 兵力');
+        this.refreshQueue();
+        this.saveGame();
+        return true;
+    }
+    useBuildSpeedup(): boolean {
+        if (!this.buildJob) return false;
+        if (this.speedups <= 0) { this.log('没有通用加速道具。'); return false; }
+        this.speedups--;
+        this.buildJob.endAt = Math.max(Date.now(), this.buildJob.endAt - 60000);
+        this.log('使用通用加速，建造时间 -60 秒');
+        this.updateBuildJob();
+        this.saveGame();
+        return true;
+    }
+    formatDuration(sec: number): string {
+        const s = Math.max(0, Math.ceil(sec));
+        return s >= 3600 ? `${Math.floor(s / 3600)}小时${Math.floor((s % 3600) / 60)}分` : s >= 60 ? `${Math.floor(s / 60)}分${s % 60}秒` : `${s}秒`;
+    }
+    saveGame() {
+        if (!this.cityBuildings.length) return;
+        try {
+            const now = Date.now();
+            const data = {
+                version: 1, savedAt: now,
+                res: { ...this.res }, power: this.power, troops: this.troops, vip: this.vip, points: this.points,
+                generals: this.generals.map(g => ({ id: g.id, lv: g.lv, star: g.star, on: g.on })),
+                heroShards: { ...this.heroShards }, materials: { ...this.materials }, speedups: this.speedups, forgeLevel: this.forgeLevel,
+                hospital: this.hospital, hospitalCap: this.hospitalCap,
+                mainChapter: this.mainChapter, mainStep: this.mainStep, mainCounts: { ...this.mainCounts }, mainTaskClaimed: { ...this.mainTaskClaimed },
+                dailyDate: this.dailyDate, dailyCounts: { ...this.dailyCounts }, dailyClaimed: { ...this.dailyClaimed },
+                city: this.cityBuildings.map(b => ({ kind: b.kind, level: b.level })),
+                buildJob: this.buildJob, trainJob: this.trainJob,
+                marches: this.marches.map(m => ({ troops: m.troops, gathered: m.gathered })),
+                flags: this.flags.map(f => ({ x: f.x, y: f.y })),
+                objects: this.objs.map(o => ({ id: o.id, amount: o.amount, captured: !!o.data?.captured })),
+                bag: { ...this.bag }, activityClaimed: this.activityClaimed, visitedCity: this.visitedCity,
+                allianceCredits: this.allianceCredits, allianceDonations: this.allianceDonations, taskClaimed: { ...this.taskClaimed },
+            };
+            sys.localStorage.setItem(this.saveKey, JSON.stringify(data));
+            this.lastSavedAt = now;
+        } catch (e) { console.warn('[ROK] save failed', e); }
+    }
+    loadGame() {
+        try {
+            const raw = sys.localStorage.getItem(this.saveKey);
+            if (!raw) return;
+            const s = JSON.parse(raw);
+            if (!s || s.version !== 1) return;
+            const offlineSec = Math.min(8 * 3600, Math.max(0, (Date.now() - (s.savedAt || Date.now())) / 1000));
+            const num = (v: any, fallback = 0) => Number.isFinite(Number(v)) ? Number(v) : fallback;
+            if (s.res) for (const k of Object.keys(this.res)) this.res[k] = num(s.res[k], this.res[k]);
+            this.power = num(s.power, this.power); this.troops = num(s.troops, this.troops); this.vip = num(s.vip, this.vip); this.points = num(s.points, this.points);
+            (s.generals || []).forEach((x: any) => {
+                const g = this.generals.find(v => v.id === x.id);
+                if (g) { g.lv = num(x.lv, g.lv); g.star = num(x.star, g.star); g.on = !!x.on; }
+            });
+            this.activeGeneralId = this.generals.find(g => g.on)?.id || null;
+            this.heroShards = s.heroShards || {}; this.materials = { ...this.materials, ...(s.materials || {}) }; this.speedups = num(s.speedups, 0); this.forgeLevel = num(s.forgeLevel, 0);
+            this.hospital = num(s.hospital, 0); this.hospitalCap = num(s.hospitalCap, this.hospitalCap);
+            this.mainChapter = num(s.mainChapter, 1); this.mainStep = num(s.mainStep, 0); this.mainCounts = s.mainCounts || {}; this.mainTaskClaimed = s.mainTaskClaimed || {};
+            this.dailyDate = s.dailyDate || ''; this.dailyCounts = s.dailyCounts || {}; this.dailyClaimed = s.dailyClaimed || {};
+            (s.city || []).forEach((x: any) => {
+                const b = this.cityBuildings.find(v => v.kind === x.kind);
+                if (b) { b.level = num(x.level, 1); if (b.lvLabel) b.lvLabel.string = '' + b.level; }
+            });
+            this.buildJob = s.buildJob || null; this.trainJob = s.trainJob || null;
+            const recalled = (s.marches || []).reduce((sum: number, m: any) => sum + num(m.troops, 0), 0);
+            if (recalled > 0) { this.troops = Math.min(this.troopCap(), this.troops + recalled); this.log(`离线召回 ${recalled} 名出征部队`); }
+            (s.flags || []).forEach((f: any) => {
+                if (!this.flags.some(v => Math.hypot(v.x - f.x, v.y - f.y) < 10)) this.addFlag(f.x, f.y, true);
+            });
+            (s.objects || []).forEach((x: any) => {
+                const o = this.objs.find(v => v.id === x.id);
+                if (!o) return;
+                o.amount = num(x.amount, o.amount);
+                if (x.captured) this.markObjCaptured(o);
+                if (o.kind === 'res' && o.amount <= 0) { o.node.destroy(); this.objs = this.objs.filter(v => v !== o); }
+            });
+            this.bag = { ...this.bag, ...(s.bag || {}) }; this.activityClaimed = !!s.activityClaimed; this.visitedCity = !!s.visitedCity;
+            this.allianceCredits = num(s.allianceCredits, 0); this.allianceDonations = num(s.allianceDonations, 0); this.taskClaimed = s.taskClaimed || {};
+            if (offlineSec > 0) {
+                const rate = this.productionPerSec();
+                this.res.food += rate * offlineSec; this.res.wood += rate * offlineSec;
+                this.res.stone += rate * 0.6 * offlineSec; this.res.gold += rate * 0.4 * offlineSec;
+                const heal = Math.min(this.hospital, Math.floor(rate * 0.04 * offlineSec));
+                this.hospital -= heal; this.troops += heal;
+                if (offlineSec > 60) this.log(`离线 ${this.formatDuration(offlineSec)}，已结算基地产出与伤兵恢复`);
+            }
+            this.lastSavedAt = Date.now();
+            this.updateBuildJob(); this.updateTrainJob();
+            this.updateRes(); this.updatePower(); this.updateTroopLabel(); this.refreshQueue();
+            this.log('本地存档已读取');
+        } catch (e) { console.warn('[ROK] load failed', e); }
+    }
+    production() {
+        const rate = this.productionPerSec() * 5;
+        this.res.food += rate; this.res.wood += rate; this.res.stone += Math.floor(rate * 0.6); this.res.gold += Math.floor(rate * 0.4);
+        if (this.hospital > 0 && this.troops < this.troopCap()) {
+            const heal = Math.min(this.hospital, this.troopCap() - this.troops, Math.max(10, Math.floor(rate * 0.2)));
+            this.hospital -= heal; this.troops += heal;
+        }
+        this.updateRes(); this.updateTroopLabel();
+        this.saveGame();
+    }
+    startChat() {
+        const lines = ['[联盟]织网者: 把关一旗铺过去。', '[联盟]铁砧: 圣坛增益别叠加。', '[世界]路人甲: 金矿Lv5好肥。', '[联盟]盟主: 集结野蛮人Lv5！', '[系统]采集速度+10%生效。'];
+        let i = 0;
+        const push = () => {
+            this.chatLines.push(lines[i % lines.length]); i++;
+            if (this.chatLines.length > 3) this.chatLines.shift();
+            this.renderChat();
+        };
+        push(); push(); push();
+        this.schedule(push, 6);
+    }
+    renderChat() {
+        if (!this.chatNode) return;
+        this.chatNode.removeAllChildren();
+        this.rect(this.chatNode, '#0A141C', 150, 10);
+        this.chatLines.forEach((l, i) => {
+            this.lab(this.mk('L' + i, this.chatNode, 0, 35 - i * 32, 310, 28), l, 14, '#CFE6EA');
+        });
+    }
+    log(s: string) {
+        this.chatLines.push('[系统]' + s);
+        if (this.chatLines.length > 3) this.chatLines.shift();
+        this.renderChat();
+        console.log('[ROK]', s);
+    }
+    drawMinimap() {
+        if (!this.minimapG) return;
+        const g = this.minimapG; g.clear();
+        g.fillColor = new Color().fromHEX('#7DB85A'); g.rect(-60, -60, 120, 120); g.fill();
+        const sx = 120 / WORLD_W, sy = 120 / WORLD_H;
+        this.objs.forEach(o => {
+            g.fillColor = new Color().fromHEX(o.kind === 'barb' ? '#C43A2A' : o.kind === 'enemy' ? (o.data?.captured ? '#2E6FD8' : '#E85C5C') : o.kind === 'flag' ? '#2E6FD8' : o.kind === 'res' ? '#F5C542' : '#9B5DE5');
+            g.circle(o.x * sx - 60, o.y * sy - 60, o.kind === 'enemy' ? 3 : 2); g.fill();
+        });
+        g.fillColor = new Color().fromHEX('#FFFFFF'); g.circle(this.cityPos.x * sx - 60, this.cityPos.y * sy - 60, 3); g.fill();
+        g.strokeColor = new Color().fromHEX('#FFFFFF'); g.lineWidth = 1;
+        const size = this.viewSize();
+        const vw = (size.width / this.zoom) * sx, vh = (size.height / this.zoom) * sy;
+        g.rect(this.camPos.x * sx - 60 - vw / 2, this.camPos.y * sy - 60 - vh / 2, vw, vh); g.stroke();
+    }
+    refreshQueue() {
+        if (!this.queueNode) return;
+        this.queueNode.removeAllChildren();
+        this.rect(this.queueNode, '#1A2230', 180, 10);
+        const rows: { label: string; pct: number; color: string }[] = [];
+        if (this.buildJob) {
+            rows.push({ label: `建造 ${this.buildJob.name} ${this.formatDuration((this.buildJob.endAt - Date.now()) / 1000)}`, pct: 0.5, color: '#F5C542' });
+        }
+        if (this.trainJob) rows.push({ label: `征兵 ${this.formatDuration((this.trainJob.endAt - Date.now()) / 1000)}`, pct: 0.5, color: '#5CD97A' });
+        this.marches.slice(0, 3).forEach(m => {
+            const pct = m.gathering ? (m.loadCap > 0 ? Math.min(1, m.gathered / m.loadCap) : 0) : Math.min(1, m.t);
+            const act = m.returning ? '返回' : m.action === 'gather' ? '采集' : m.action === 'attack' ? '攻击' : '集结';
+            rows.push({ label: `${act}中 ${Math.floor(pct * 100)}%`, pct, color: m.gathering ? '#F5C542' : '#3AA6FF' });
+        });
+        if (rows.length === 0) {
+            this.lab(this.mk('Q0', this.queueNode, 0, 0, 200, 30), '队列：空闲', 15, '#8FB0B8');
+            return;
+        }
+        rows.slice(0, 3).forEach((row, i) => {
+            const y = 40 - i * 38;
+            this.lab(this.mk('Q' + i, this.queueNode, 0, y, 200, 26), row.label, 14, row.color);
+            const bar = this.mk('QB' + i, this.queueNode, 0, y - 18, 190, 8);
+            const g = bar.addComponent(Graphics);
+            g.fillColor = new Color().fromHEX('#0A141C'); g.roundRect(-95, -4, 190, 8, 4); g.fill();
+            g.fillColor = new Color().fromHEX(row.color);
+            if (row.pct > 0) g.roundRect(-95, -4, Math.max(6, 190 * row.pct), 8, 4); g.fill();
+        });
+    }
+    fmt(n: number): string { return n >= 10000 ? (n / 10000).toFixed(1) + '万' : '' + Math.floor(n); }
+    updateRes() {
+        const cap = this.resourceCap();
+        for (const k of ['food', 'wood', 'stone', 'gold']) this.res[k] = Math.min(cap, Math.max(0, this.res[k]));
+        for (const k in this.resLabels) if (this.resLabels[k]) this.resLabels[k].string = this.fmt(this.res[k]);
+        if (this.pointsLabel) this.pointsLabel.string = this.fmt(this.points);
+    }
+    updatePower() { if (this.powerLabel) this.powerLabel.string = '战力 ' + this.power; }
+    updateTroopLabel() { if (this.troopLabel) this.troopLabel.string = `兵力 ${this.troops}/${this.troopCap()}`; }
+    onDestroy() {
+        this.saveGame();
+        view.off('canvas-resize', this.layoutHud, this);
+        this.node.off(Node.EventType.MOUSE_WHEEL, this.onMouseWheel, this);
+    }
+}
