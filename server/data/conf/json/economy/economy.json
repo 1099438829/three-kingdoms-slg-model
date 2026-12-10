@@ -1,0 +1,18 @@
+{
+  "title": "维度觉醒 · 商业化配置（商品+广告位）",
+  "products": [
+    {"productId": "first_6",   "name": "初见裂隙·首充", "amountFen": 600,   "energy": 300,  "tickets": 3,  "seasonCoin": 60,  "speedupMin": 60,  "gold": 60,   "firstBonus": true},
+    {"productId": "month_30",  "name": "观测者月卡",   "amountFen": 3000,  "energy": 900,  "tickets": 10, "seasonCoin": 300, "speedupMin": 300, "gold": 300,  "firstBonus": false},
+    {"productId": "energy_30", "name": "维度能量·小",  "amountFen": 3000,  "energy": 1200, "tickets": 0,  "seasonCoin": 0,   "speedupMin": 0,   "gold": 0,    "firstBonus": false},
+    {"productId": "ticket_68", "name": "零的徽章·十连","amountFen": 6800,  "energy": 0,    "tickets": 10, "seasonCoin": 100, "speedupMin": 0,   "gold": 680,  "firstBonus": false},
+    {"productId": "bp_68",     "name": "赛季战令",     "amountFen": 6800,  "energy": 800,  "tickets": 5,  "seasonCoin": 680, "speedupMin": 200, "gold": 0,    "firstBonus": false},
+    {"productId": "pack_198",  "name": "升维加速包",   "amountFen": 19800, "energy": 5000, "tickets": 5,  "seasonCoin": 500, "speedupMin": 600, "gold": 1980, "firstBonus": false},
+    {"productId": "pack_648",  "name": "奇点降临·至尊","amountFen": 64800, "energy": 20000,"tickets": 20, "seasonCoin": 2000,"speedupMin": 2000,"gold": 6480, "firstBonus": false}
+  ],
+  "ads": [
+    {"placement": "speedup",    "dailyLimit": 5, "energy": 0,  "tickets": 0, "seasonCoin": 0, "speedupMin": 10},
+    {"placement": "energy",     "dailyLimit": 5, "energy": 60, "tickets": 0, "seasonCoin": 0, "speedupMin": 0},
+    {"placement": "ticket",     "dailyLimit": 2, "energy": 0,  "tickets": 1, "seasonCoin": 0, "speedupMin": 0},
+    {"placement": "storylet_boost", "dailyLimit": 3, "energy": 30, "tickets": 0, "seasonCoin": 10, "speedupMin": 5}
+  ]
+}

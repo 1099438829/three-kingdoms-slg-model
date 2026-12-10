@@ -1,0 +1,47 @@
+{
+  "title": "维度系统配置",
+  "list": [
+    {
+      "dimLv": 0,
+      "name": "三维·物质界",
+      "multBoost": 1.0,
+      "needExp": 0,
+      "needEnergy": 0
+    },
+    {
+      "dimLv": 1,
+      "name": "四维·量子界",
+      "multBoost": 1.5,
+      "needExp": 1000,
+      "needEnergy": 200
+    },
+    {
+      "dimLv": 2,
+      "name": "五维·光维界",
+      "multBoost": 2.5,
+      "needExp": 3000,
+      "needEnergy": 600
+    },
+    {
+      "dimLv": 3,
+      "name": "六维·神维界",
+      "multBoost": 4.0,
+      "needExp": 8000,
+      "needEnergy": 1500
+    },
+    {
+      "dimLv": 4,
+      "name": "七维·命运界",
+      "multBoost": 7.0,
+      "needExp": 20000,
+      "needEnergy": 4000
+    },
+    {
+      "dimLv": 5,
+      "name": "零维·奇点",
+      "multBoost": 15.0,
+      "needExp": 50000,
+      "needEnergy": 10000
+    }
+  ]
+}

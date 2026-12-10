@@ -1,0 +1,1188 @@
+{
+  "title": "维度觉醒 · 赛季1 故事片段配置表（叙事引导版）",
+  "season_id": 1,
+  "npc_map": {
+    "1": "引导者·零",
+    "2": "铁砧",
+    "3": "织网者",
+    "4": "缝合者执线人",
+    "0": "环境/旁白"
+  },
+  "perform_events": [
+    "none",
+    "dimension_flicker",
+    "building_morph",
+    "unit_surge",
+    "screen_fold"
+  ],
+  "storylets": [
+    {
+      "storylet_id": 1,
+      "season_id": 1,
+      "trigger_type": "manual_chain",
+      "trigger_param": "game_start",
+      "prerequisite_storylet": 0,
+      "chain_id": 1,
+      "chain_step": 1,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "你终于醒了。裂隙在收缩，我们只剩七十二次呼吸。",
+          "emotion": "whisper",
+          "bubble_duration": 5.0
+        },
+        {
+          "speaker": "零",
+          "text": "塔还歪着。把它扶起来，我才能看清外面。",
+          "emotion": "cold",
+          "bubble_duration": 4.0
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "修复破损的维度观测塔",
+      "objective_action": "build:observation_tower:1",
+      "reward": {
+        "energy": 500,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 0
+      },
+      "reward_flavor": "零从塔底的残骸中翻出了一枚旧制式能量核心。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 2,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "observation_tower:1",
+      "prerequisite_storylet": 1,
+      "chain_id": 1,
+      "chain_step": 2,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "光束扫过去了。看见那道缝了吗？它不该在那儿。",
+          "emotion": "cold",
+          "bubble_duration": 4.5
+        },
+        {
+          "speaker": "零",
+          "text": "过去看看。别带太多人，缝里挤出来的东西，怕的不是人数。",
+          "emotion": "whisper",
+          "bubble_duration": 4.5
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "行军至第一个维度裂隙地块",
+      "objective_action": "march:tile_44_17",
+      "reward": {
+        "energy": 100,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 0
+      },
+      "reward_flavor": "塔顶的光束在沙盘上停住，像一根不肯收回的手指。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 3,
+      "season_id": 1,
+      "trigger_type": "enemy_defeated",
+      "trigger_param": "npc_wanderer_01",
+      "prerequisite_storylet": 2,
+      "chain_id": 1,
+      "chain_step": 3,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "你的斥候在裂隙边缘停住了。他不敢进去。",
+          "emotion": "cold",
+          "bubble_duration": 4.0
+        },
+        {
+          "speaker": "零",
+          "text": "那些游荡体在三维里没有固定的正面。你从任何角度打它，它都会把被击中的那一层翻到后面去。",
+          "emotion": "cold",
+          "bubble_duration": 6.0
+        },
+        {
+          "speaker": "零",
+          "text": "把地面压平。在二维里，没有后面。",
+          "emotion": "whisper",
+          "bubble_duration": 4.0
+        }
+      ],
+      "perform_event": "screen_fold",
+      "objective_text": "释放一次降维冲击，压平裂隙地块",
+      "objective_action": "dimension_strike:tile_44_17",
+      "reward": {
+        "energy": 200,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 0
+      },
+      "reward_flavor": "地块塌陷的瞬间，你听见一声很轻的、像纸被抚平的响动。",
+      "skip_behavior": "give_reward",
+      "required": true,
+      "idle_prompt": {
+        "after_sec": 15,
+        "speaker": "零",
+        "text": "你在等什么？等它把自己折起来吗？",
+        "emotion": "impatient"
+      }
+    },
+    {
+      "storylet_id": 4,
+      "season_id": 1,
+      "trigger_type": "tile_capture",
+      "trigger_param": "tile_44_17",
+      "prerequisite_storylet": 3,
+      "chain_id": 1,
+      "chain_step": 4,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "……第七次折叠前，有人在这里埋了一句话。",
+          "emotion": "whisper",
+          "bubble_duration": 5.0
+        },
+        {
+          "speaker": "零",
+          "text": "先别读。收好它。有些字，看早了会咬人。",
+          "emotion": "suppressed",
+          "bubble_duration": 4.5
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "拾取裂隙地块上的平面纹路碎片",
+      "objective_action": "collect:tile_44_17:fragment",
+      "reward": {
+        "energy": 150,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 0
+      },
+      "reward_flavor": "第一张免费抽卡券被命名为「零的旧徽章」，背面刻着一行你读不懂的小字。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 5,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "observation_tower:2",
+      "prerequisite_storylet": 4,
+      "chain_id": 1,
+      "chain_step": 5,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "塔基下面还有一层没塌。把它清出来。",
+          "emotion": "cold",
+          "bubble_duration": 4.0
+        },
+        {
+          "speaker": "零",
+          "text": "清出来之后，我能看见的就不止这三格了。",
+          "emotion": "whisper",
+          "bubble_duration": 4.0
+        }
+      ],
+      "perform_event": "building_morph",
+      "objective_text": "将维度观测塔升至 2 级",
+      "objective_action": "build:observation_tower:2",
+      "reward": {
+        "energy": 200,
+        "speedup_min": 10,
+        "gacha_ticket": 0,
+        "season_coin": 0
+      },
+      "reward_flavor": "塔身扶正了。缺失的那一截，被一层二维光膜临时补上，像一块不肯愈合的疤。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 6,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "observation_tower:2",
+      "prerequisite_storylet": 5,
+      "chain_id": 2,
+      "chain_step": 1,
+      "npc_id": 2,
+      "dialogue_lines": [
+        {
+          "speaker": "铁砧",
+          "text": "让开。你门口那块碎片，我认得。",
+          "emotion": "grim",
+          "bubble_duration": 4.0
+        },
+        {
+          "speaker": "铁砧",
+          "text": "缝合者烧掉的聚落墙上，刻的就是这套符号。给我个能敲东西的地方，我帮你把它敲明白。",
+          "emotion": "grim",
+          "bubble_duration": 5.5
+        }
+      ],
+      "perform_event": "none",
+      "objective_text": "在观测塔旁建造铁砧工坊",
+      "objective_action": "build:anvil_workshop:1",
+      "reward": {
+        "energy": 200,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 0
+      },
+      "reward_flavor": "工坊门口挂起一串二维碎片风铃，没有风的时候，它们也在响。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 7,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "anvil_workshop:1",
+      "prerequisite_storylet": 6,
+      "chain_id": 2,
+      "chain_step": 2,
+      "npc_id": 2,
+      "dialogue_lines": [
+        {
+          "speaker": "铁砧",
+          "text": "碎片上的刻痕，和你裂隙里捡的那块，是同一套字。",
+          "emotion": "grim",
+          "bubble_duration": 4.5
+        },
+        {
+          "speaker": "铁砧",
+          "text": "光靠眼睛读不出来。造个解析台，让石头自己开口。",
+          "emotion": "grim",
+          "bubble_duration": 4.5
+        }
+      ],
+      "perform_event": "none",
+      "objective_text": "建造维度解析台",
+      "objective_action": "build:dimension_parser:1",
+      "reward": {
+        "energy": 300,
+        "speedup_min": 30,
+        "gacha_ticket": 0,
+        "season_coin": 0
+      },
+      "reward_flavor": "解析台的凹槽亮起来，缓慢旋转，像在替谁呼吸。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 8,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "dimension_parser:1",
+      "prerequisite_storylet": 7,
+      "chain_id": 2,
+      "chain_step": 3,
+      "npc_id": 2,
+      "dialogue_lines": [
+        {
+          "speaker": "铁砧",
+          "text": "解析结果只有半句：「……第七次折叠前，门是开着的。」",
+          "emotion": "grim",
+          "bubble_duration": 5.0
+        },
+        {
+          "speaker": "零",
+          "text": "（沉默三秒）别让联盟里的人看到这个。",
+          "emotion": "suppressed",
+          "bubble_duration": 4.5
+        },
+        {
+          "speaker": "铁砧",
+          "text": "你是想先看见，还是先碾碎？选一条。",
+          "emotion": "grim",
+          "bubble_duration": 4.0
+        }
+      ],
+      "perform_event": "screen_fold",
+      "objective_text": "选择赛季科技首线（升维观测 / 降维打击）",
+      "objective_action": "choose_tech:observation|strike",
+      "reward": {
+        "energy": 300,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 50
+      },
+      "reward_flavor": "你做出选择的那一刻，解析台的凹槽停了一拍，像被谁听见了。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 9,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "dimension_parser:2",
+      "prerequisite_storylet": 8,
+      "chain_id": 3,
+      "chain_step": 1,
+      "npc_id": 2,
+      "dialogue_lines": [
+        {
+          "speaker": "铁砧",
+          "text": "第二段出来了。裂隙的收缩不是天灾——有东西在主动缝它。",
+          "emotion": "grim",
+          "bubble_duration": 5.0
+        },
+        {
+          "speaker": "零",
+          "text": "（信号抖动）……把旗铺出去。一个人守不住裂隙。",
+          "emotion": "unstable",
+          "bubble_duration": 4.5
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "建造折叠信标",
+      "objective_action": "build:fold_beacon:1",
+      "reward": {
+        "energy": 300,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 50
+      },
+      "reward_flavor": "信标展开的瞬间，三个方向的光带同时亮起，像有人从远处回应了你。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 10,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "fold_beacon:1",
+      "prerequisite_storylet": 9,
+      "chain_id": 3,
+      "chain_step": 2,
+      "npc_id": 3,
+      "dialogue_lines": [
+        {
+          "speaker": "织网者",
+          "text": "收到你的信标了。把旗铺过来，让别人的塔也能看见你看见的东西。",
+          "emotion": "calm",
+          "bubble_duration": 5.0
+        },
+        {
+          "speaker": "织网者",
+          "text": "旗插在哪，哪就不再是你一个人的夜。",
+          "emotion": "calm",
+          "bubble_duration": 4.0
+        }
+      ],
+      "perform_event": "none",
+      "objective_text": "首次铺设联盟维度旗帜",
+      "objective_action": "alliance_flag_place:first",
+      "reward": {
+        "energy": 400,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 100
+      },
+      "reward_flavor": "旗帜落地的地方，沙盘上多了一小片不肯褪色的光。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 11,
+      "season_id": 1,
+      "trigger_type": "alliance_flag",
+      "trigger_param": "flag_first",
+      "prerequisite_storylet": 10,
+      "chain_id": 3,
+      "chain_step": 3,
+      "npc_id": 3,
+      "dialogue_lines": [
+        {
+          "speaker": "织网者",
+          "text": "三座塔连上了。现在你们看的是同一道缝。",
+          "emotion": "calm",
+          "bubble_duration": 4.5
+        },
+        {
+          "speaker": "零",
+          "text": "（极轻）……它也会看见你们。",
+          "emotion": "whisper",
+          "bubble_duration": 4.0
+        }
+      ],
+      "perform_event": "unit_surge",
+      "objective_text": "完成首次联盟维度连通（≥3 座观测塔互联）",
+      "objective_action": "alliance_link:3",
+      "reward": {
+        "energy": 500,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 100
+      },
+      "reward_flavor": "连通的刹那，所有参与地块的维度层级短暂闪成同一频率。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 12,
+      "season_id": 1,
+      "trigger_type": "alliance_flag",
+      "trigger_param": "gate_first_capture",
+      "prerequisite_storylet": 11,
+      "chain_id": 3,
+      "chain_step": 4,
+      "npc_id": 0,
+      "dialogue_lines": [
+        {
+          "speaker": "环境",
+          "text": "战报末尾多了一行来历不明的字：「缝合者注意到了你们。」",
+          "emotion": "none",
+          "bubble_duration": 6.0
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "联盟首次占领关卡",
+      "objective_action": "alliance_capture:gate_01",
+      "reward": {
+        "energy": 600,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 150
+      },
+      "reward_flavor": "那行字不在任何人的输入框里。它自己出现在那里。",
+      "skip_behavior": "give_reward",
+      "required": true,
+      "scope": "alliance"
+    },
+    {
+      "storylet_id": 13,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "stability_anchor:1",
+      "prerequisite_storylet": 8,
+      "chain_id": 4,
+      "chain_step": 1,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "（帧丢失）我……我在散。在那块地上打个桩，趁我还记得坐标。",
+          "emotion": "unstable",
+          "bubble_duration": 5.0
+        },
+        {
+          "speaker": "零",
+          "text": "桩打下去，我就还能撑一会儿。",
+          "emotion": "unstable",
+          "bubble_duration": 4.0
+        }
+      ],
+      "perform_event": "screen_fold",
+      "objective_text": "建造稳定锚点",
+      "objective_action": "build:stability_anchor:1",
+      "reward": {
+        "energy": 300,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 50
+      },
+      "reward_flavor": "锚点脉动的蓝光里，零的轮廓第一次没有抖动。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 14,
+      "season_id": 1,
+      "trigger_type": "enemy_defeated",
+      "trigger_param": "npc_threadbearer_01",
+      "prerequisite_storylet": 13,
+      "chain_id": 4,
+      "chain_step": 2,
+      "npc_id": 2,
+      "dialogue_lines": [
+        {
+          "speaker": "铁砧",
+          "text": "执线人死了，可它的线还在动。你看地上拼出的字。",
+          "emotion": "grim",
+          "bubble_duration": 5.0
+        },
+        {
+          "speaker": "铁砧",
+          "text": "「门是从里面锁的」。……零，这话什么意思？",
+          "emotion": "grim",
+          "bubble_duration": 4.5
+        },
+        {
+          "speaker": "零",
+          "text": "（沉默）……别问。",
+          "emotion": "suppressed",
+          "bubble_duration": 3.5
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "击败缝合者执线人并拾取缝合线残片",
+      "objective_action": "collect:threadbearer_01:thread",
+      "reward": {
+        "energy": 400,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 100
+      },
+      "reward_flavor": "铁砧把线残片收进工坊最底层的抽屉，上了两道锁。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 15,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "anvil_workshop:3",
+      "prerequisite_storylet": 14,
+      "chain_id": 4,
+      "chain_step": 3,
+      "npc_id": 2,
+      "dialogue_lines": [
+        {
+          "speaker": "铁砧",
+          "text": "我攒够了线。能反向织出一段——能重建聚落，也能把它彻底烧干净。",
+          "emotion": "grim",
+          "bubble_duration": 5.5
+        },
+        {
+          "speaker": "铁砧",
+          "text": "你替我选。我下不了手。",
+          "emotion": "grim",
+          "bubble_duration": 4.0
+        }
+      ],
+      "perform_event": "screen_fold",
+      "objective_text": "铁砧的选择：重建 / 焚毁（赛季科技分支）",
+      "objective_action": "choose_tech:rebuild|burn",
+      "reward": {
+        "energy": 500,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 150
+      },
+      "reward_flavor": "无论选哪条，工坊墙上都多了一块没有名字的铭牌。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 16,
+      "season_id": 1,
+      "trigger_type": "alliance_flag",
+      "trigger_param": "singularity_first",
+      "prerequisite_storylet": 15,
+      "chain_id": 4,
+      "chain_step": 4,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "（记忆重叠）我来过这里。在第七次折叠之前。那时我还不是……",
+          "emotion": "overlap",
+          "bubble_duration": 6.0
+        },
+        {
+          "speaker": "铁砧",
+          "text": "零。你到底是谁？",
+          "emotion": "grim",
+          "bubble_duration": 4.0
+        },
+        {
+          "speaker": "零",
+          "text": "（信号中断三秒）……把奇点点亮。答案在里面。",
+          "emotion": "unstable",
+          "bubble_duration": 4.5
+        }
+      ],
+      "perform_event": "screen_fold",
+      "objective_text": "联盟首次占领中央奇点",
+      "objective_action": "alliance_capture:singularity",
+      "reward": {
+        "energy": 1000,
+        "speedup_min": 0,
+        "gacha_ticket": 2,
+        "season_coin": 300
+      },
+      "reward_flavor": "奇点激活时，全沙盘的维度层级同时闪烁了四十秒。所有人都看见了。",
+      "skip_behavior": "give_reward",
+      "required": true,
+      "scope": "alliance",
+      "perform_duration_sec": 40,
+      "perform_skippable": false
+    },
+    {
+      "storylet_id": 17,
+      "season_id": 1,
+      "trigger_type": "time_elapsed",
+      "trigger_param": "season_end",
+      "prerequisite_storylet": 16,
+      "chain_id": 5,
+      "chain_step": 1,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "这一季到头了。我要去把门重新看一遍。",
+          "emotion": "calm",
+          "bubble_duration": 5.0
+        },
+        {
+          "speaker": "零",
+          "text": "下次醒来，我可能不记得你。但塔会记得。",
+          "emotion": "whisper",
+          "bubble_duration": 5.0
+        }
+      ],
+      "perform_event": "building_morph",
+      "objective_text": "完成赛季结算",
+      "objective_action": "season_settle:1",
+      "reward": {
+        "energy": 800,
+        "speedup_min": 0,
+        "gacha_ticket": 2,
+        "season_coin": 500
+      },
+      "reward_flavor": "结算界面没有数字表，只有一行字：「塔替你记着这一季。」",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 18,
+      "season_id": 1,
+      "trigger_type": "time_elapsed",
+      "trigger_param": "season_end",
+      "prerequisite_storylet": 17,
+      "chain_id": 5,
+      "chain_step": 2,
+      "npc_id": 2,
+      "dialogue_lines": [
+        {
+          "speaker": "铁砧",
+          "text": "她走了。我把她的频率刻进了工坊的梁里。",
+          "emotion": "grim",
+          "bubble_duration": 5.0
+        },
+        {
+          "speaker": "铁砧",
+          "text": "下一季，不管她记不记得，我都把她敲回来。",
+          "emotion": "grim",
+          "bubble_duration": 4.5
+        }
+      ],
+      "perform_event": "none",
+      "objective_text": "查看下赛季预告（铁砧的梁）",
+      "objective_action": "view:next_season_teaser",
+      "reward": {
+        "energy": 200,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 100
+      },
+      "reward_flavor": "梁上的刻痕在没人看的时候，会自己亮一下。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 19,
+      "season_id": 1,
+      "trigger_type": "enemy_defeated",
+      "trigger_param": "npc_wanderer_any",
+      "prerequisite_storylet": 0,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "又少一个。它们不是来打仗的，是来量尺寸的。",
+          "emotion": "cold",
+          "bubble_duration": 4.5
+        }
+      ],
+      "perform_event": "none",
+      "objective_text": "清理沙盘游荡体（日常）",
+      "objective_action": "defeat:wanderer",
+      "reward": {
+        "energy": 50,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 5
+      },
+      "reward_flavor": "残片落进背包时，比昨天轻了一点。",
+      "skip_behavior": "give_reward",
+      "required": false,
+      "repeatable": true,
+      "daily_cap": 3
+    },
+    {
+      "storylet_id": 20,
+      "season_id": 1,
+      "trigger_type": "resource_below",
+      "trigger_param": "energy:100",
+      "prerequisite_storylet": 0,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "能量快见底了。去采维度残片，别等塔先暗下去。",
+          "emotion": "cold",
+          "bubble_duration": 4.5
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "采集维度残片补充能量",
+      "objective_action": "collect:dimension_shard",
+      "reward": {
+        "energy": 80,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 0
+      },
+      "reward_flavor": "残片入手是温的，像刚从谁身上取下来。",
+      "skip_behavior": "give_reward",
+      "required": false,
+      "repeatable": true,
+      "daily_cap": 2
+    },
+    {
+      "storylet_id": 21,
+      "season_id": 1,
+      "trigger_type": "tile_capture",
+      "trigger_param": "tile_rift_any",
+      "prerequisite_storylet": 0,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 0,
+      "dialogue_lines": [
+        {
+          "speaker": "环境",
+          "text": "被压平的地块边缘，浮出一圈极淡的刻痕，像谁留下的记号。",
+          "emotion": "none",
+          "bubble_duration": 5.0
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "占领任意裂隙地块",
+      "objective_action": "capture:rift_tile",
+      "reward": {
+        "energy": 60,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 5
+      },
+      "reward_flavor": "刻痕在你看清之前就淡了。",
+      "skip_behavior": "give_reward",
+      "required": false,
+      "repeatable": true,
+      "daily_cap": 2
+    },
+    {
+      "storylet_id": 22,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "observation_tower:3",
+      "prerequisite_storylet": 5,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "塔越高，我看得越远。也越容易被那边看见。",
+          "emotion": "whisper",
+          "bubble_duration": 5.0
+        }
+      ],
+      "perform_event": "building_morph",
+      "objective_text": "将观测塔升至 3 级",
+      "objective_action": "build:observation_tower:3",
+      "reward": {
+        "energy": 250,
+        "speedup_min": 15,
+        "gacha_ticket": 0,
+        "season_coin": 30
+      },
+      "reward_flavor": "塔身新增的符号，和解析台读出的那半句，笔迹一样。",
+      "skip_behavior": "give_reward",
+      "required": false
+    },
+    {
+      "storylet_id": 23,
+      "season_id": 1,
+      "trigger_type": "enemy_defeated",
+      "trigger_param": "npc_wanderer_05",
+      "prerequisite_storylet": 0,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "这只不一样。它脱到最后一层时，停了一下，像在认你。",
+          "emotion": "whisper",
+          "bubble_duration": 5.0
+        }
+      ],
+      "perform_event": "unit_surge",
+      "objective_text": "击败第 5 只游荡体",
+      "objective_action": "defeat:wanderer_05",
+      "reward": {
+        "energy": 120,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 20
+      },
+      "reward_flavor": "它最后那张没有五官的平面，朝向你的方向停了半秒。",
+      "skip_behavior": "give_reward",
+      "required": false
+    },
+    {
+      "storylet_id": 24,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "dimension_parser:3",
+      "prerequisite_storylet": 8,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 2,
+      "dialogue_lines": [
+        {
+          "speaker": "铁砧",
+          "text": "解析台读出的字越来越多了。可有些字，它读出来就自己烧掉。",
+          "emotion": "grim",
+          "bubble_duration": 5.0
+        }
+      ],
+      "perform_event": "none",
+      "objective_text": "将解析台升至 3 级",
+      "objective_action": "build:dimension_parser:3",
+      "reward": {
+        "energy": 300,
+        "speedup_min": 20,
+        "gacha_ticket": 0,
+        "season_coin": 40
+      },
+      "reward_flavor": "烧掉的字留下的灰，铁砧都收着。",
+      "skip_behavior": "give_reward",
+      "required": false
+    },
+    {
+      "storylet_id": 25,
+      "season_id": 1,
+      "trigger_type": "alliance_flag",
+      "trigger_param": "gate_02_capture",
+      "prerequisite_storylet": 12,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 4,
+      "dialogue_lines": [
+        {
+          "speaker": "执线人",
+          "text": "（败退时线材拼字）「你们守的，是我们缝剩的。」",
+          "emotion": "none",
+          "bubble_duration": 6.0
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "联盟占领第二关卡",
+      "objective_action": "alliance_capture:gate_02",
+      "reward": {
+        "energy": 500,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 120
+      },
+      "reward_flavor": "线散在地上，拼完那句话就断了。",
+      "skip_behavior": "give_reward",
+      "required": false,
+      "scope": "alliance"
+    },
+    {
+      "storylet_id": 26,
+      "season_id": 1,
+      "trigger_type": "alliance_flag",
+      "trigger_param": "gate_03_capture",
+      "prerequisite_storylet": 25,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 4,
+      "dialogue_lines": [
+        {
+          "speaker": "执线人",
+          "text": "（线材拼字）「门后没有敌人。只有还没醒的人。」",
+          "emotion": "none",
+          "bubble_duration": 6.0
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "联盟占领第三关卡",
+      "objective_action": "alliance_capture:gate_03",
+      "reward": {
+        "energy": 600,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 150
+      },
+      "reward_flavor": "这次拼字的线，是从你自己的地块里抽出来的。",
+      "skip_behavior": "give_reward",
+      "required": false,
+      "scope": "alliance"
+    },
+    {
+      "storylet_id": 27,
+      "season_id": 1,
+      "trigger_type": "time_elapsed",
+      "trigger_param": "day_3",
+      "prerequisite_storylet": 0,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "第三天了。裂隙收缩的速度，比我算的快。",
+          "emotion": "cold",
+          "bubble_duration": 4.5
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "查看裂隙收缩进度",
+      "objective_action": "view:rift_progress",
+      "reward": {
+        "energy": 100,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 10
+      },
+      "reward_flavor": "进度条不是数字，是一道正在变窄的缝。",
+      "skip_behavior": "give_reward",
+      "required": false
+    },
+    {
+      "storylet_id": 28,
+      "season_id": 1,
+      "trigger_type": "time_elapsed",
+      "trigger_param": "day_6",
+      "prerequisite_storylet": 0,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "（记忆重叠）我说过这句话吗？……在另一个塔里。",
+          "emotion": "overlap",
+          "bubble_duration": 5.0
+        }
+      ],
+      "perform_event": "screen_fold",
+      "objective_text": "回应零的异常（任意交互）",
+      "objective_action": "interact:zero_anomaly",
+      "reward": {
+        "energy": 150,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 20
+      },
+      "reward_flavor": "她说完就忘了。可塔身的符号多了一个。",
+      "skip_behavior": "give_reward",
+      "required": false
+    },
+    {
+      "storylet_id": 29,
+      "season_id": 1,
+      "trigger_type": "enemy_defeated",
+      "trigger_param": "npc_stronghold_01",
+      "prerequisite_storylet": 0,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 1,
+      "dialogue_lines": [
+        {
+          "speaker": "零",
+          "text": "（帧丢失加剧）城寨塌了……我看见了不该看见的层。",
+          "emotion": "unstable",
+          "bubble_duration": 5.0
+        }
+      ],
+      "perform_event": "screen_fold",
+      "objective_text": "摧毁缝合者城寨",
+      "objective_action": "destroy:stronghold_01",
+      "reward": {
+        "energy": 300,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 60
+      },
+      "reward_flavor": "城寨废墟的维度层级，永久褪了一格，再也回不来。",
+      "skip_behavior": "give_reward",
+      "required": false,
+      "perform_duration_sec": 15
+    },
+    {
+      "storylet_id": 30,
+      "season_id": 1,
+      "trigger_type": "building_level",
+      "trigger_param": "fold_beacon:2",
+      "prerequisite_storylet": 11,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 3,
+      "dialogue_lines": [
+        {
+          "speaker": "织网者",
+          "text": "信标升级了。现在连通的塔，能互相借光。",
+          "emotion": "calm",
+          "bubble_duration": 4.5
+        }
+      ],
+      "perform_event": "unit_surge",
+      "objective_text": "将折叠信标升至 2 级",
+      "objective_action": "build:fold_beacon:2",
+      "reward": {
+        "energy": 350,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 60
+      },
+      "reward_flavor": "借来的光，比自己的暖一点。",
+      "skip_behavior": "give_reward",
+      "required": false
+    },
+    {
+      "storylet_id": 31,
+      "season_id": 1,
+      "trigger_type": "tile_capture",
+      "trigger_param": "tile_44_17",
+      "prerequisite_storylet": 18,
+      "chain_id": 5,
+      "chain_step": 3,
+      "npc_id": 0,
+      "dialogue_lines": [
+        {
+          "speaker": "环境",
+          "text": "你回到最初那块地。平面纹路还在，只是多了一行新字：「你回来得太早。」",
+          "emotion": "none",
+          "bubble_duration": 6.0
+        }
+      ],
+      "perform_event": "dimension_flicker",
+      "objective_text": "重返首个裂隙地块",
+      "objective_action": "revisit:tile_44_17",
+      "reward": {
+        "energy": 100,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 15
+      },
+      "reward_flavor": "新字的笔迹，和零的旧徽章背面一样。",
+      "skip_behavior": "give_reward",
+      "required": true
+    },
+    {
+      "storylet_id": 32,
+      "season_id": 1,
+      "trigger_type": "resource_below",
+      "trigger_param": "energy:50",
+      "prerequisite_storylet": 0,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 2,
+      "dialogue_lines": [
+        {
+          "speaker": "铁砧",
+          "text": "能量低成这样，塔撑不住的。去采，别省。",
+          "emotion": "grim",
+          "bubble_duration": 4.0
+        }
+      ],
+      "perform_event": "none",
+      "objective_text": "紧急采集维度残片",
+      "objective_action": "collect:dimension_shard",
+      "reward": {
+        "energy": 100,
+        "speedup_min": 0,
+        "gacha_ticket": 0,
+        "season_coin": 0
+      },
+      "reward_flavor": "铁砧把自己的那份也塞给了你。",
+      "skip_behavior": "give_reward",
+      "required": false,
+      "repeatable": true,
+      "daily_cap": 1
+    },
+    {
+      "storylet_id": 33,
+      "season_id": 1,
+      "trigger_type": "alliance_flag",
+      "trigger_param": "singularity_defend",
+      "prerequisite_storylet": 16,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 0,
+      "dialogue_lines": [
+        {
+          "speaker": "环境",
+          "text": "奇点守住了。沙盘上所有褪色地块，同时亮了一瞬，像一次集体的呼吸。",
+          "emotion": "none",
+          "bubble_duration": 6.0
+        }
+      ],
+      "perform_event": "unit_surge",
+      "objective_text": "成功防守中央奇点一次",
+      "objective_action": "alliance_defend:singularity",
+      "reward": {
+        "energy": 700,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 200
+      },
+      "reward_flavor": "那一瞬之后，零的信号稳定了整整一天。",
+      "skip_behavior": "give_reward",
+      "required": false,
+      "scope": "alliance"
+    },
+    {
+      "storylet_id": 34,
+      "season_id": 1,
+      "trigger_type": "time_elapsed",
+      "trigger_param": "day_9",
+      "prerequisite_storylet": 0,
+      "chain_id": 0,
+      "chain_step": 0,
+      "npc_id": 3,
+      "dialogue_lines": [
+        {
+          "speaker": "织网者",
+          "text": "前置期结束了。明天起，关卡开放。把旗铺到最远的地方去。",
+          "emotion": "calm",
+          "bubble_duration": 5.0
+        }
+      ],
+      "perform_event": "none",
+      "objective_text": "查看 KVK 开启预告",
+      "objective_action": "view:kvk_teaser",
+      "reward": {
+        "energy": 200,
+        "speedup_min": 0,
+        "gacha_ticket": 1,
+        "season_coin": 50
+      },
+      "reward_flavor": "预告里没有日期，只有一道正在打开的缝。",
+      "skip_behavior": "give_reward",
+      "required": false
+    }
+  ]
+}
