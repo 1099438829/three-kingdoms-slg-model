@@ -526,6 +526,9 @@ export default class DramaPlayer extends Component {
         this.vp.resourceType = VideoPlayer.ResourceType.REMOTE;
         // 竖屏全屏：视频沉到 UI 底层，标题/跳过/字幕/按钮浮在视频上方
         this.vp.stayOnBottom = vert;
+        // 竖屏引导：视频拉伸铺满全屏节点，不留白、盖住底下的游戏层
+        // （Cocos 3.8 VideoPlayer 无 scalingMode，只有 keepAspectRatio；false=铺满）
+        if (vert) this.vp.keepAspectRatio = false;
         this.vp.node.on(VideoPlayer.EventType.PLAYING, () => { this.playing = true; this.setStatus('播放中'); }, this);
         this.vp.node.on(VideoPlayer.EventType.PAUSED, () => { this.playing = false; }, this);
         this.vp.node.on(VideoPlayer.EventType.COMPLETED, this.onCompleted, this);

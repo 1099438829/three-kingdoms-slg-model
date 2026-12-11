@@ -218,7 +218,8 @@ export default class GuideFlow extends Component {
     /** 画暗色遮罩，target 区域镂空 */
     private drawMask(w: number, h: number, hole: { x: number; y: number; w: number; h: number }): void {
         const g = this.maskG; g.clear();
-        g.fillColor = new Color(5, 8, 16, 220);
+        // 不透明遮罩盖住游戏层；挖洞处透出高亮目标
+        g.fillColor = new Color(5, 8, 16, 255);
         if (!hole) { g.rect(-w / 2, -h / 2, w, h); g.fill(); return; }
         const hx1 = hole.x - hole.w / 2, hx2 = hole.x + hole.w / 2;
         const hy1 = hole.y - hole.h / 2, hy2 = hole.y + hole.h / 2;

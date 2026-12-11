@@ -9,7 +9,6 @@
 import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
 import Rok3D from './Rok3D';
 import DramaPlayer from './DramaPlayer';
-import GuideView from './GuideView';
 import { UiKit, UITheme, viewSize } from './UiKit';
 const { ccclass } = _decorator;
 
@@ -134,6 +133,11 @@ export default class RokMain extends Component {
 
     onLoad() {
         try { if (profiler && (profiler as any).hideStats) (profiler as any).hideStats(); } catch (e) {}
+        // 打开 App 先直接进入短剧引导：视频层立即全屏创建并盖住游戏层，
+        // 主界面在视频层下方异步构建，避免“先进主界面再弹视频”。
+        DramaPlayer.showGuide((done) => {
+            if (!done) this.log('引导完成，祝你在维度裂隙中活下去。');
+        });
         this.loadSprites().then(() => {
             this.buildWorld();
             this.build3D();
@@ -147,10 +151,6 @@ export default class RokMain extends Component {
             this.log('欢迎来到维度觉醒。点击资源点采集，点击野蛮人攻击。');
             this.node.on(Node.EventType.MOUSE_WHEEL, this.onMouseWheel, this);
             (window as any).__ROK__ = this;
-            // 首次进入：新开独立引导 View，先隐藏游戏页面层，引导结束后再交还
-            GuideView.enter(this.node, () => {
-                this.log('引导完成，祝你在维度裂隙中活下去。');
-            });
         });
     }
 

@@ -67,9 +67,9 @@ export default class CivSelect extends Component {
         const vs = viewSize();
         const w = vs.width, h = vs.height;
         this.root = this.mk('Root', this.node, 0, 0, w, h);
-        // 遮罩（自适应全屏）
+        // 遮罩（自适应全屏，不透明盖住底下的游戏层）
         const mask = this.mk('Mask', this.root, 0, 0, w, h);
-        this.rect(mask, UITheme.color.mask, 244);
+        this.rect(mask, UITheme.color.mask, 255);
 
         // 标题（顶部安全区内）
         const titleY = UiKit.top(Math.max(90, h * 0.12));
