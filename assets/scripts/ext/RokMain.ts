@@ -973,20 +973,25 @@ export default class RokMain extends Component {
         this.swLabel = this.lab(sw, '进入主城', 17);
         this.btn(sw, () => this.toggleCity());
         this.troopLabel = this.lab(this.mk('Troop', botBar, -300, 140, 160, 28), '兵力 ' + this.troops, 16, '#FFFFFF');
-        // 最底部：全屏横向常驻主菜单（主城/统帅/出征/联盟/赛季）
-        const menuBar = this.mk('MenuBar', this.hudRoot, 0, 0, 720, 92);
+        // 最底部：全屏横向常驻主菜单（图标 + 小字标签）
+        const menuBar = this.mk('MenuBar', this.hudRoot, 0, 0, 720, 100);
         this.rect(menuBar, '#101C2A', 238, 0);
-        const menuDefs: [string, Function][] = [
-            ['主城', () => { this.closeModule(); if (!this.inCity) this.toggleCity(); }],
-            ['统帅', () => this.openMainTab('统帅')],
-            ['出征', () => this.openMainTab('出征')],
-            ['联盟', () => this.openModule('alliance')],
-            ['赛季', () => this.openMainTab('赛季')],
+        // 图标 key 均来自已加载的 spriteCache，无需额外资源
+        const menuDefs: [string, string, Function][] = [
+            ['iso_hall',      '主城', () => { this.closeModule(); if (!this.inCity) this.toggleCity(); }],
+            ['lord_avatar',   '统帅', () => this.openMainTab('统帅')],
+            ['map_barbarian', '出征', () => this.openMainTab('出征')],
+            ['btn_alliance',  '联盟', () => this.openModule('alliance')],
+            ['btn_activity',  '赛季', () => this.openMainTab('赛季')],
         ];
-        menuDefs.forEach(([t, cb], i) => {
-            const b = this.mk('Menu' + i, menuBar, -288 + i * 144, 0, 116, 60);
-            this.rect(b, '#22344A', 245, 10);
-            this.lab(b, t, 18, '#FFFFFF');
+        menuDefs.forEach(([icon, label, cb], i) => {
+            const b = this.mk('Menu' + i, menuBar, -288 + i * 144, 0, 116, 92);
+            this.rect(b, '#22344A', 245, 12);
+            // 图标（上方）
+            const ico = this.mk('Icon', b, 0, 12, 52, 52);
+            this.spr(ico, icon, 52, 52);
+            // 文字标签（下方）
+            this.lab(this.mk('Label', b, 0, -30, 108, 24), label, 14, '#D6E6EE');
             this.btn(b, cb);
         });
         this.topBar = topBar; this.botBar = botBar; this.menuBar = menuBar;
@@ -1001,7 +1006,7 @@ export default class RokMain extends Component {
         if (!this.topBar || !this.botBar || !this.menuBar) return;
         const size = this.viewSize();
         const topEdge = size.height / 2, botEdge = -size.height / 2;
-        const TOP_SAFE = 170, MENU_H = 92;
+        const TOP_SAFE = 170, MENU_H = 100;
         this.topBar.setPosition(0, topEdge - TOP_SAFE - 45);
         this.worldRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
         this.cityRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
