@@ -38,6 +38,7 @@ interface ChapterMetaCfg { id: number; name: string; desc: string; }
 interface DramaClientConfig {
     title: string;
     videoHost?: string;        // 视频静态服务根（相对路径会拼到它后面）；空则按源样使用
+    videoQuery?: string;       // 追加到视频 URL 的查询串（如公网暂存的 ?sharecode=xxx）
     videoBase?: string;
     posterBase?: string;
     videoSources: { primary: string[]; fallback: string[] };
@@ -76,6 +77,9 @@ export default class DramaPlayer extends Component {
     private chapterFilter = 0;         // 0=全部章节，1..4=按章节筛选
     private continuous = true;         // 连续播放（一集结束自动下一集）
     private tabNodes: Node[] = [];
+    private verticalIntro = false;     // 竖屏全屏短剧开场（手机默认）
+    private vTopBar: Node = null;      // 竖屏 HUD 顶部容器（标题 + 跳过）
+    private vBottomBar: Node = null;   // 竖屏 HUD 底部容器（字幕 + 进入）
 
     // ---------- 播放状态 ----------
     private playing = false;
@@ -108,14 +112,20 @@ export default class DramaPlayer extends Component {
         });
     }
 
-    /** 首次进入引导（若已完成则回调 completed=true 且不显示）。默认以大屏模式打开。 */
+    /**
+     * 首次进入引导（若已完成则回调 completed=true 且不显示）。
+     * 手机端默认竖屏全屏自动播放短剧（参考 sanguozhi 开场），可跳过；
+     * Web 端可指定 bigScreen 走横屏大屏。
+     */
     static showGuide(onDone?: (completed: boolean) => void, bigScreen = true): Promise<void> {
         return DramaPlayer.ensure().then(p => {
             const key = 'rok_guide_version_v' + p.cfg.guide.version;
             const done = this.readFlag(key);
             if (done) { onDone && onDone(true); return; }
+            const native = !sys.isBrowser;                    // 原生（Android/iOS）走竖屏全屏
+            p.verticalIntro = native;
             p.open('guide', 0);
-            if (bigScreen) p.setBigScreen(true);
+            if (bigScreen && !native) p.setBigScreen(true);   // 仅 Web 走横屏大屏
             p.onGuideDone = () => {
                 this.writeFlag(key);
                 // 对齐 sanguozhi runTutorial：开场短剧 → 选阵营 → 聚光引导
@@ -197,6 +207,7 @@ export default class DramaPlayer extends Component {
         if (this.root && this.root.isValid) this.root.destroy();
         this.root = null; this.videoNode = null; this.progressG = null;
         this.chapterRoot = null; this.rotateHint = null;
+        this.vTopBar = null; this.vBottomBar = null;
         this.playing = false;
         if (this.mode === 'guide' && fireGuideDone && this.onGuideDone) {
             const cb = this.onGuideDone; this.onGuideDone = null; cb();
@@ -205,15 +216,31 @@ export default class DramaPlayer extends Component {
 
     onDestroy() { this.close(false); if (DramaPlayer._inst === this) DramaPlayer._inst = null; }
 
-    /** 根据屏幕尺寸重排（横屏走大屏布局，竖屏走竖版） */
+    /** 根据屏幕尺寸重排（竖屏开场全屏铺满；其余横屏大屏/竖版 letterbox） */
     private layout(): void {
         if (!this.root || !this.root.isValid) return;
         const s = view.getVisibleSize();
         const w = s.width || 720, h = s.height || 1280;
         this.root.getComponent(UITransform).setContentSize(new Size(w, h));
         const landscape = w > h;
-        if (this.rotateHint) this.rotateHint.active = !landscape && this.bigScreen;
 
+        // 竖屏全屏短剧开场：视频铺满整个屏幕，HUD 浮层叠在上面
+        if (this.verticalIntro && this.mode === 'guide') {
+            if (this.rotateHint) this.rotateHint.active = false;
+            if (this.videoNode && this.videoNode.isValid) {
+                this.videoNode.getComponent(UITransform).setContentSize(new Size(w, h));
+                this.videoNode.setPosition(0, 0, 0);
+            }
+            const hud = this.root.getChildByName('Hud');
+            if (hud) {
+                hud.setPosition(0, 0, 0);
+                hud.getComponent(UITransform).setContentSize(new Size(w, h));
+            }
+            this.layoutVerticalHud(w, h);
+            return;
+        }
+
+        if (this.rotateHint) this.rotateHint.active = !landscape && this.bigScreen;
         const vw = landscape ? Math.min(w * 0.86, 1280) : w - 24;
         const vh = vw * 9 / 16;
         const vy = landscape ? 0 : h / 2 - vh / 2 - 90;
@@ -251,13 +278,13 @@ export default class DramaPlayer extends Component {
         return this.curChapter?.video || (this.cfg.videoSources.primary[0] || '');
     }
 
-    /** 相对路径拼到视频静态服务根；绝对路径（http(s)://）原样使用 */
+    /** 相对路径拼到视频静态服务根 + 查询串；绝对路径（http(s)://）原样使用 */
     private resolveUrl(url: string): string {
         if (!url) return url;
         if (/^(https?:)?\/\//.test(url)) return url;              // 已是绝对 URL
-        // 配置未重新导入时兜底到默认本地视频服务，避免相对路径落到预览服务器 7456 导致 404
         const host = (this.cfg.videoHost || 'http://localhost:8932').replace(/\/+$/, '');
-        return host + '/' + url.replace(/^\/+/, '');
+        const q = this.cfg.videoQuery || '';
+        return host + '/' + url.replace(/^\/+/, '') + q;
     }
 
     private applySource(url: string): void {
@@ -362,7 +389,13 @@ export default class DramaPlayer extends Component {
         const intro = this.cfg.intro;
         if (intro) {
             if (this.titleLabel) this.titleLabel.string = `${intro.label || 'PROLOGUE'}  ${intro.title || ''}`;
-            if (this.statusLabel) this.statusLabel.string = intro.subtitle || '';
+            if (this.statusLabel) {
+                // 竖屏开场字幕单独显示，这里放操作提示，避免两行重复文案
+                const hint = this.verticalIntro
+                    ? (this.cfg.guide.pages[this.guidePageIndex]?.hint || '')
+                    : (intro.subtitle || '');
+                this.statusLabel.string = hint;
+            }
             return;
         }
         const p = this.cfg.guide.pages[this.guidePageIndex];
@@ -488,6 +521,8 @@ export default class DramaPlayer extends Component {
     }
 
     private buildHud(): void {
+        // 竖屏全屏开场：极简 HUD（顶部标题+跳过，底部字幕+进入按钮）
+        if (this.verticalIntro && this.mode === 'guide') { this.buildVerticalHud(); return; }
         const s = view.getVisibleSize();
         const hud = this.mk('Hud', this.root, 0, -((s.height || 1280) / 2) + 100, 720, 200);
 
@@ -522,6 +557,54 @@ export default class DramaPlayer extends Component {
         this.mkBtn(hud, 'Close', 315, 150, 60, 40, '×', () => this.close(true));
 
         if (this.mode === 'guide') this.syncGuideText();
+    }
+
+    /**
+     * 竖屏全屏开场 HUD（手机默认，参考 sanguozhi 短视频开场）：
+     * 顶部 PROLOGUE 标题 + 右上角「跳过 ›」，底部字幕 + 进度 + 「进入战役战场」按钮。
+     * 不显示横屏章节控制（大屏 / 快进 / 关闭）。
+     */
+    private buildVerticalHud(): void {
+        const s = view.getVisibleSize();
+        const w = s.width || 720, h = s.height || 1280;
+        const hud = this.mk('Hud', this.root, 0, 0, w, h);
+
+        // 顶部：PROLOGUE 标题 + 跳过
+        const top = this.mk('VTop', hud, 0, 0, w - 32, 96);
+        this.vTopBar = top;
+        const intro = this.cfg.intro;
+        this.titleLabel = this.lab(
+            this.mk('VTitle', top, -70, 0, Math.max(200, w - 200), 44),
+            `${intro?.label || 'PROLOGUE'}  ${intro?.title || ''}`, 18, '#F5C542');
+        this.mkBtn(top, 'VSkip', (w - 32) / 2 - 70, 0, 120, 44, '跳过 ›', () => this.skipGuide());
+
+        // 底部：字幕背景 / 字幕 / 提示 / 进度 / 主按钮
+        const bottom = this.mk('VBottom', hud, 0, 0, w - 32, 300);
+        this.vBottomBar = bottom;
+        this.rect(this.mk('VSubBg', bottom, 0, 46, Math.max(200, w - 64), 52), '#0A141C', 205, 10);
+        this.subtitleLabel = this.lab(
+            this.mk('VSubtitle', bottom, 0, 46, Math.max(200, w - 80), 48),
+            intro?.subtitle || '', 15, '#EAF6F6');
+        this.statusLabel = this.lab(
+            this.mk('VStatus', bottom, 0, 4, Math.max(200, w - 64), 28), '', 13, '#9FC3D6');
+        this.progressG = this.mk('VProgress', bottom, 0, -30, Math.max(200, w - 64), 8).addComponent(Graphics);
+        this.mkBtn(bottom, 'VEnter', 0, -84, Math.min(360, w - 80), 56,
+            intro?.enterText || '进入战役战场', () => this.close(true));
+
+        this.layoutVerticalHud(w, h);
+        this.syncGuideText();
+    }
+
+    /** 竖屏 HUD 顶部/底部贴边（含刘海/安全区），随屏幕尺寸变化重排 */
+    private layoutVerticalHud(w: number, h: number): void {
+        const topInset = Math.max(50, Math.min(110, h * 0.06));
+        const bottomInset = Math.max(46, Math.min(96, h * 0.05));
+        if (this.vTopBar && this.vTopBar.isValid) {
+            this.vTopBar.setPosition(0, h / 2 - topInset - 48, 0);
+        }
+        if (this.vBottomBar && this.vBottomBar.isValid) {
+            this.vBottomBar.setPosition(0, -h / 2 + bottomInset + 150, 0);
+        }
     }
 
     /** 当前筛选下的剧集列表 */
