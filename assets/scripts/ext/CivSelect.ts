@@ -92,12 +92,15 @@ export default class CivSelect extends Component {
             this.rect(flag, f.color || UITheme.color.slotActive, 255, 14);
             this.lab(flag, f.name || '?', 40, '#FFFFFF');
             // 势力名 + 君主 / 描述 / 加成
-            const textX = -cardW / 2 + 140;
+            // 注意：Label 水平 LEFT 对齐时，文字从"节点左边缘"起排；节点锚点在中心，
+            // 因此要把节点 x 放到文本区中心(=左边缘 + textW/2)，文字才会真正落在 textX。
+            const textX = -cardW / 2 + 140;   // 文本区左边缘
             const textW = cardW - 170;
+            const textCenterX = textX + textW / 2;
             const line = `${f.full || f.name} · ${f.leader || ''}`;
-            this.lab(this.mk('Name', card, textX, 30, textW, 40), line, 24, '#FFFFFF', Label.HorizontalAlign.LEFT);
-            this.lab(this.mk('Desc', card, textX, -6, textW, 30), f.desc || '', 15, UITheme.color.sub, Label.HorizontalAlign.LEFT);
-            this.lab(this.mk('Bonus', card, textX, -40, textW, 30), f.bonusText || '', 16, UITheme.color.cyan, Label.HorizontalAlign.LEFT);
+            this.lab(this.mk('Name', card, textCenterX, 30, textW, 40), line, 24, '#FFFFFF', Label.HorizontalAlign.LEFT);
+            this.lab(this.mk('Desc', card, textCenterX, -6, textW, 30), f.desc || '', 15, UITheme.color.sub, Label.HorizontalAlign.LEFT);
+            this.lab(this.mk('Bonus', card, textCenterX, -40, textW, 30), f.bonusText || '', 16, UITheme.color.cyan, Label.HorizontalAlign.LEFT);
             UiKit.button(card, () => this.choose(f.id));
         });
 
