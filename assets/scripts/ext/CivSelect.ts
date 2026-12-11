@@ -12,6 +12,7 @@ import {
     _decorator, Component, Node, Label, UITransform, Size, Vec3, v3,
     Color, Graphics, UIOpacity, Button, director, view, tween,
 } from 'cc';
+import { UiKit, UITheme, viewSize } from './UiKit';
 
 const { ccclass } = _decorator;
 const L = 33554432; // UI_2D
@@ -63,41 +64,44 @@ export default class CivSelect extends Component {
     }
 
     private build(): void {
-        this.root = this.mk('Root', this.node, 0, 0, 720, 1280);
-        // 遮罩
-        const mask = this.mk('Mask', this.root, 0, 0, 720, 1280);
-        this.rect(mask, '#05080F', 244);
+        const vs = viewSize();
+        const w = vs.width, h = vs.height;
+        this.root = this.mk('Root', this.node, 0, 0, w, h);
+        // 遮罩（自适应全屏）
+        const mask = this.mk('Mask', this.root, 0, 0, w, h);
+        this.rect(mask, UITheme.color.mask, 244);
 
-        // 标题
-        this.lab(this.mk('Title', this.root, 0, 430, 640, 52), '选择你要效忠的阵营', 34, '#F5C542');
-        this.lab(this.mk('Sub', this.root, 0, 372, 640, 72),
-            '天下大乱，群雄并起。\n你的选择将决定初始主城与武将。', 18, '#9FC3D6');
+        // 标题（顶部安全区内）
+        const titleY = UiKit.top(Math.max(90, h * 0.12));
+        this.lab(this.mk('Title', this.root, 0, titleY, w - 80, 52), '选择你要效忠的阵营', 34, UITheme.color.gold);
+        this.lab(this.mk('Sub', this.root, 0, titleY - 58, w - 80, 72),
+            '天下大乱，群雄并起。\n你的选择将决定初始主城与武将。', 18, UITheme.color.sub);
 
-        // 三张阵营卡片
+        // 三张阵营卡片（垂直居中于标题下方，宽度自适应）
         const defs = this.factions.length ? this.factions : CivSelect.defaultFactions();
+        const cardW = Math.min(620, w - 48);
         const cardH = 132, gap = 20, total = defs.length * cardH + (defs.length - 1) * gap;
+        const centerY = titleY - 160 - total / 2 + cardH / 2;
         defs.forEach((f, i) => {
-            const y = 180 - i * (cardH + gap) - total / 2 + cardH / 2 + 60;
-            const card = this.mk('Civ' + i, this.root, 0, y, 620, cardH);
+            const y = centerY - i * (cardH + gap);
+            const card = this.mk('Civ' + i, this.root, 0, y, cardW, cardH);
             this.rect(card, '#14243A', 248, 18);
             // 色块旗
-            const flag = this.mk('Flag', card, -240, 0, 92, 92);
-            this.rect(flag, f.color || '#2E6FD8', 255, 14);
+            const flagX = -cardW / 2 + 70;
+            const flag = this.mk('Flag', card, flagX, 0, 92, 92);
+            this.rect(flag, f.color || UITheme.color.slotActive, 255, 14);
             this.lab(flag, f.name || '?', 40, '#FFFFFF');
-            // 势力名 + 君主
+            // 势力名 + 君主 / 描述 / 加成
+            const textX = -cardW / 2 + 140;
+            const textW = cardW - 170;
             const line = `${f.full || f.name} · ${f.leader || ''}`;
-            this.lab(this.mk('Name', card, -20, 30, 460, 40), line, 24, '#FFFFFF', Label.HorizontalAlign.LEFT);
-            // 描述
-            this.lab(this.mk('Desc', card, -20, -6, 460, 30), f.desc || '', 15, '#9FC3D6', Label.HorizontalAlign.LEFT);
-            // 加成
-            this.lab(this.mk('Bonus', card, -20, -40, 460, 30), f.bonusText || '', 16, '#7FDBFF', Label.HorizontalAlign.LEFT);
-            // 点击
-            card.addComponent(Button).transition = Button.Transition.SCALE;
-            card.on(Button.EventType.CLICK, () => this.choose(f.id), this);
+            this.lab(this.mk('Name', card, textX, 30, textW, 40), line, 24, '#FFFFFF', Label.HorizontalAlign.LEFT);
+            this.lab(this.mk('Desc', card, textX, -6, textW, 30), f.desc || '', 15, UITheme.color.sub, Label.HorizontalAlign.LEFT);
+            this.lab(this.mk('Bonus', card, textX, -40, textW, 30), f.bonusText || '', 16, UITheme.color.cyan, Label.HorizontalAlign.LEFT);
+            UiKit.button(card, () => this.choose(f.id));
         });
 
-        tween(this.root).stop(); this.root.setScale(0.96, 0.96, 1);
-        tween(this.root).to(0.18, { scale: v3(1, 1, 1) }, { easing: 'backOut' }).start();
+        UiKit.animateIn(this.root);
     }
 
     private choose(civId: string): void {
@@ -126,25 +130,15 @@ export default class CivSelect extends Component {
         if (CivSelect._inst === this) CivSelect._inst = null;
     }
 
-    // ---------- 绘制助手（与 GuideFlow 同风格） ----------
+    // ---------- 绘制助手（统一委托 UiKit） ----------
     private mk(name: string, parent: Node, x: number, y: number, w: number, h: number): Node {
-        const n = new Node(name); n.layer = L; n.parent = parent;
-        n.setPosition(v3(x, y, 0));
-        n.addComponent(UITransform).setContentSize(new Size(w, h));
-        return n;
+        return UiKit.node(name, parent, x, y, w, h);
     }
     private rect(n: Node, hex: string, alpha = 255, radius = 0): Graphics {
-        const g = n.getComponent(Graphics) || n.addComponent(Graphics);
-        g.clear();
-        const ut = n.getComponent(UITransform), w = ut.width, h = ut.height;
-        g.fillColor = new Color().fromHEX(hex); g.fillColor.a = alpha;
-        if (radius > 0) g.roundRect(-w / 2, -h / 2, w, h, radius); else g.rect(-w / 2, -h / 2, w, h);
-        g.fill(); return g;
+        return UiKit.rect(n, hex, alpha, radius);
     }
-    private lab(n: Node, text: string, fs: number, color = '#EAF6F6', align: Label.HorizontalAlign = Label.HorizontalAlign.CENTER): Label {
-        const l = n.addComponent(Label); l.string = text; l.fontSize = fs; l.lineHeight = fs + 6;
-        l.color = new Color().fromHEX(color); l.isBold = true;
-        l.horizontalAlign = align; l.verticalAlign = Label.VerticalAlign.CENTER;
-        return l;
+    private lab(n: Node, text: string, fs: number, color = UITheme.color.text,
+                align: Label.HorizontalAlign = Label.HorizontalAlign.CENTER): Label {
+        return UiKit.label(n, text, fs, color, align);
     }
 }

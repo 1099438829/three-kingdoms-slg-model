@@ -9,6 +9,7 @@
 import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
 import Rok3D from './Rok3D';
 import DramaPlayer from './DramaPlayer';
+import { UiKit, UITheme, viewSize } from './UiKit';
 const { ccclass } = _decorator;
 
 const L = 33554432; // UI_2D
@@ -165,10 +166,7 @@ export default class RokMain extends Component {
     }
 
     mk(name: string, parent: Node, x: number, y: number, w: number, h: number): Node {
-        const n = new Node(name); n.layer = L; n.parent = parent;
-        n.setPosition(v3(x, y, 0));
-        n.addComponent(UITransform).setContentSize(new Size(w, h));
-        return n;
+        return UiKit.node(name, parent, x, y, w, h);
     }
     spr(n: Node, key: string, w?: number, h?: number) {
         const s = n.addComponent(Sprite); s.sizeMode = Sprite.SizeMode.CUSTOM;
@@ -176,43 +174,21 @@ export default class RokMain extends Component {
         if (w) n.getComponent(UITransform).setContentSize(new Size(w, h || w));
         return s;
     }
-    lab(n: Node, text: string, fs: number, color = '#EAF6F6'): Label {
-        // 一个节点只能有一个 UIRenderer：若已有 Graphics/Sprite/Label，文字放子节点
-        let host = n;
-        if (n.getComponent(Graphics) || n.getComponent(Sprite) || n.getComponent(Label)) {
-            host = this.mk('Txt', n, 0, 0, n.getComponent(UITransform).width, n.getComponent(UITransform).height);
-        }
-        const l = host.addComponent(Label); l.string = text; l.fontSize = fs; l.lineHeight = fs + 4;
-        l.color = new Color().fromHEX(color); l.isBold = true;
-        l.horizontalAlign = Label.HorizontalAlign.CENTER; l.verticalAlign = Label.VerticalAlign.CENTER;
-        return l;
+    lab(n: Node, text: string, fs: number, color = UITheme.color.text): Label {
+        return UiKit.label(n, text, fs, color);
     }
     btn(n: Node, cb: Function) {
-        const b = n.addComponent(Button); b.transition = Button.Transition.SCALE; b.zoomScale = 0.92;
-        n.on(Button.EventType.CLICK, cb, this);
-        return b;
+        return UiKit.button(n, cb);
     }
     rect(n: Node, hex: string, alpha = 255, radius = 0) {
-        const g = n.getComponent(Graphics) || n.addComponent(Graphics);
-        g.clear();
-        const ut = n.getComponent(UITransform);
-        const w = ut.width, h = ut.height;
-        g.fillColor = new Color().fromHEX(hex); g.fillColor.a = alpha;
-        if (radius > 0) g.roundRect(-w/2, -h/2, w, h, radius); else g.rect(-w/2, -h/2, w, h);
-        g.fill();
-        return g;
+        return UiKit.rect(n, hex, alpha, radius);
     }
     animatePanel(n: Node) {
-        tween(n).stop(); n.setScale(0.92, 0.92, 1);
-        const op = n.getComponent(UIOpacity) || n.addComponent(UIOpacity);
-        tween(op).stop(); op.opacity = 0;
-        tween(n).to(0.18, { scale: v3(1, 1, 1) }, { easing: 'backOut' }).start();
-        tween(op).to(0.14, { opacity: 255 }).start();
+        UiKit.animateIn(n);
     }
 
     viewSize(): { width: number; height: number } {
-        const size = view.getVisibleSize();
-        return { width: size.width || 720, height: size.height || 1280 };
+        return viewSize();
     }
 
     // ================= 世界地图 =================
@@ -861,10 +837,11 @@ export default class RokMain extends Component {
 
     openBuilding(b: any) {
         if (this.buildPanel) this.buildPanel.destroy();
-        this.buildPanel = this.mk('BPanel', this.hudRoot, 0, -250, 560, 300);
-        this.rect(this.buildPanel, '#1A2230', 240, 16);
+        const bpW = Math.min(560, this.viewSize().width - 24);
+        this.buildPanel = this.mk('BPanel', this.hudRoot, 0, UiKit.bottom(Math.max(280, this.viewSize().height * 0.28)), bpW, 300);
+        this.rect(this.buildPanel, UITheme.color.panelAlt, 240, UITheme.radius.panel);
         this.animatePanel(this.buildPanel);
-        this.lab(this.mk('T', this.buildPanel, -80, 115, 360, 38), `${b.name} Lv.${b.level}`, 24, '#F5C542');
+        this.lab(this.mk('T', this.buildPanel, -80, 115, 360, 38), `${b.name} Lv.${b.level}`, 24, UITheme.color.gold);
         const cost = b.level * 2000;
         const duration = Math.round(60 * Math.pow(2.2, b.level - 1));
         const busy = !!this.buildJob;
@@ -917,23 +894,27 @@ export default class RokMain extends Component {
 
     // ================= HUD =================
     buildHUD() {
-        this.hudRoot = this.mk('HUD', this.node, 0, 0, 720, 1280);
+        const vs = this.viewSize();
+        this.hudRoot = this.mk('HUD', this.node, 0, 0, vs.width, vs.height);
         // 顶部安全区：头像+VIP+战力+5资源（整组随顶部安全区定位）
-        const topBar = this.mk('TopBar', this.hudRoot, 0, 0, 720, 180);
-        const av = this.mk('Avatar', topBar, -300, 0, 90, 90);
+        const topBar = this.mk('TopBar', this.hudRoot, 0, 0, Math.min(vs.width - 24, 1160), 180);
+        const avX = -topBar.getComponent(UITransform).width / 2 + 60; // 头像贴左
+        const av = this.mk('Avatar', topBar, avX, 0, 90, 90);
         this.spr(av, 'lord_avatar', 90, 90);
-        const avRing = this.mk('AvRing', topBar, -300, 0, 96, 96);
-        const rg = avRing.addComponent(Graphics); rg.strokeColor = new Color().fromHEX('#F5C542'); rg.lineWidth = 3; rg.circle(0, 0, 46); rg.stroke();
-        const vip = this.mk('VIP', topBar, -258, -35, 44, 26);
-        this.rect(vip, '#F5C542', 255, 8); this.lab(vip, 'V' + this.vip, 15, '#1A2230');
-        this.powerLabel = this.lab(this.mk('Power', topBar, -280, -72, 190, 28), '战力 ' + this.power, 18, '#FFFFFF');
-        const resBar = this.mk('ResBar', topBar, 60, 0, 560, 60);
+        const avRing = this.mk('AvRing', topBar, avX, 0, 96, 96);
+        const rg = avRing.addComponent(Graphics); rg.strokeColor = new Color().fromHEX(UITheme.color.gold); rg.lineWidth = 3; rg.circle(0, 0, 46); rg.stroke();
+        const vip = this.mk('VIP', topBar, avX + 42, -35, 44, 26);
+        this.rect(vip, UITheme.color.gold, 255, 8); this.lab(vip, 'V' + this.vip, 15, '#1A2230');
+        this.powerLabel = this.lab(this.mk('Power', topBar, avX + 20, -72, 190, 28), '战力 ' + this.power, 18, '#FFFFFF');
+        const resW = Math.min(560, Math.max(360, topBar.getComponent(UITransform).width - 480));
+        const resBar = this.mk('ResBar', topBar, topBar.getComponent(UITransform).width / 2 - resW / 2 - 12, 0, resW, 60);
         this.rect(resBar, '#1A2230', 200, 12);
         const resDefs: [string, string, string][] = [['food', '粮', '#F5C542'], ['wood', '木', '#B8E986'], ['stone', '石', '#C0C8D0'], ['gold', '金', '#FFD700'], ['gem', '宝', '#7FDBFF'], ['points', '分', '#FF9E5E']];
+        const cellW = resW / resDefs.length;
         resDefs.forEach(([k, icon, hex], i) => {
-            const x = -240 + i * 92;
-            this.lab(this.mk('I' + k, resBar, x - 18, 0, 26, 26), icon, 15, hex);
-            this.resLabels[k] = this.lab(this.mk('V' + k, resBar, x + 20, 0, 74, 26), this.fmt(this.res[k]), 14, hex);
+            const x = -resW / 2 + cellW * (i + 0.5);
+            this.lab(this.mk('I' + k, resBar, x - 34, 0, 26, 26), icon, 15, hex);
+            this.resLabels[k] = this.lab(this.mk('V' + k, resBar, x + 6, 0, cellW - 46, 26), this.fmt(this.res[k]), 14, hex);
         });
         // 右中功能钮（固定，不受安全区影响）
         const sideBtns: [string, string, Function][] = [
@@ -943,22 +924,27 @@ export default class RokMain extends Component {
             ['btn_task', '任务', () => this.openModule('task')],
             ['btn_task', '短剧', () => this.openStorylet()],
         ];
+        const sideX = UiKit.right(58); // 右侧竖排按钮贴右边缘
+        const sideGap = Math.min(88, Math.max(64, (vs.height - 320) / Math.max(1, sideBtns.length)));
+        const sideTop = UiKit.top(Math.max(300, vs.height * 0.24));
         sideBtns.forEach(([icon, name, cb], i) => {
-            const b = this.mk('Side' + i, this.hudRoot, 320, 320 - i * 80, 64, 64);
+            const b = this.mk('Side' + i, this.hudRoot, sideX, sideTop - i * sideGap, 64, 64);
             this.spr(b, icon, 64, 64); this.btn(b, cb);
             this.lab(this.mk('SideName' + i, b, 0, -43, 70, 20), name, 13, '#FFFFFF');
         });
-        // 中下：聊天面板（独立，随安全区适配到中下位置）
-        this.chatNode = this.mk('Chat', this.hudRoot, 0, 0, 330, 110);
-        this.rect(this.chatNode, '#0A141C', 150, 10);
-        // 底部安全区：锤子(图片)+队列+小地图+切换(图片)+兵力（让出底部主菜单）
-        const botBar = this.mk('BotBar', this.hudRoot, 0, 0, 720, 230);
-        const hammer = this.mk('Hammer', botBar, -300, 50, 84, 84);
+        // 底部安全区：锤子(图片)+队列/聊天信息条+小地图+切换(图片)+兵力
+        const botW = Math.min(vs.width - 24, 1160);
+        const botBar = this.mk('BotBar', this.hudRoot, 0, 0, botW, 230);
+        const hammer = this.mk('Hammer', botBar, UiKit.left(72), 50, 84, 84);
         this.spr(hammer, 'btn_build', 84, 84);
         this.btn(hammer, () => this.openModule('build'));
-        this.queueNode = this.mk('Queue', botBar, -180, 50, 220, 120);
-        const mm = this.mk('Minimap', botBar, 290, 50, 130, 130);
-        this.rect(mm, '#0A141C', 220, 10);
+        // 任务队列 + 聊天：合并为底部信息条，各占一行（参考主界面样式）
+        const infoW = Math.max(280, botW - 300);
+        const infoX = -botW / 2 + 130 + infoW / 2;
+        this.queueNode = this.mk('Queue', botBar, infoX, 76, infoW, 34);
+        this.chatNode = this.mk('Chat', botBar, infoX, 32, infoW, 34);
+        const mm = this.mk('Minimap', botBar, UiKit.right(82), 50, 130, 130);
+        this.rect(mm, UITheme.color.panelDeep, 220, 10);
         this.minimapG = this.mk('MMG', mm, 0, 0, 120, 120).addComponent(Graphics);
         mm.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
             const p = e.getUILocation();
@@ -968,14 +954,15 @@ export default class RokMain extends Component {
             this.camPos = v2(nx * WORLD_W, ny * WORLD_H);
             this.applyCam();
         }, this);
-        const sw = this.mk('Switch', botBar, 290, -40, 130, 44);
+        const sw = this.mk('Switch', botBar, UiKit.right(82), -40, 130, 44);
         this.spr(sw, 'btn_switch', 130, 44);
         this.swLabel = this.lab(sw, '进入主城', 17);
         this.btn(sw, () => this.toggleCity());
-        this.troopLabel = this.lab(this.mk('Troop', botBar, -300, 140, 160, 28), '兵力 ' + this.troops, 16, '#FFFFFF');
+        this.troopLabel = this.lab(this.mk('Troop', botBar, UiKit.left(100), 140, 180, 28), '兵力 ' + this.troops, 16, '#FFFFFF');
         // 最底部：全屏横向常驻主菜单（图标 + 小字标签）
-        const menuBar = this.mk('MenuBar', this.hudRoot, 0, 0, 720, 100);
-        this.rect(menuBar, '#101C2A', 238, 0);
+        const menuW = vs.width;
+        const menuBar = this.mk('MenuBar', this.hudRoot, 0, 0, menuW, 100);
+        this.rect(menuBar, UITheme.color.panelDeep, 238, 0);
         // 图标 key 均来自已加载的 spriteCache，无需额外资源
         const menuDefs: [string, string, Function][] = [
             ['iso_hall',      '主城', () => { this.closeModule(); if (!this.inCity) this.toggleCity(); }],
@@ -984,9 +971,11 @@ export default class RokMain extends Component {
             ['btn_alliance',  '联盟', () => this.openModule('alliance')],
             ['btn_activity',  '赛季', () => this.openMainTab('赛季')],
         ];
+        const menuCell = menuW / menuDefs.length;
         menuDefs.forEach(([icon, label, cb], i) => {
-            const b = this.mk('Menu' + i, menuBar, -288 + i * 144, 0, 116, 92);
-            this.rect(b, '#22344A', 245, 12);
+            const bx = -menuW / 2 + menuCell * (i + 0.5);
+            const b = this.mk('Menu' + i, menuBar, bx, 0, Math.min(116, menuCell - 8), 92);
+            this.rect(b, UITheme.color.slot, 245, 12);
             // 图标（上方）
             const ico = this.mk('Icon', b, 0, 12, 52, 52);
             this.spr(ico, icon, 52, 52);
@@ -1005,16 +994,19 @@ export default class RokMain extends Component {
     layoutHud() {
         if (!this.topBar || !this.botBar || !this.menuBar) return;
         const size = this.viewSize();
-        const topEdge = size.height / 2, botEdge = -size.height / 2;
-        const TOP_SAFE = 170, MENU_H = 100;
-        this.topBar.setPosition(0, topEdge - TOP_SAFE - 45);
+        const MENU_H = 100;
+        // 顶部栏固定在顶部安全区内
+        this.topBar.setPosition(0, UiKit.top(UITheme.bar.top) - 45);
+        this.topBar.getComponent(UITransform).setContentSize(new Size(Math.min(size.width - 24, 1160), 180));
         this.worldRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
         this.cityRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
         this.hudRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
-        const menuY = botEdge + MENU_H / 2 + 4;
+        // 底部菜单贴底；其上是 botBar（含锤子/队列/聊天/小地图）
+        const menuY = UiKit.bottom(MENU_H / 2 + 4);
         this.menuBar.setPosition(0, menuY);
-        this.botBar.setPosition(0, menuY + MENU_H / 2 + 115 + 10);
-        if (this.chatNode) this.chatNode.setPosition(0, menuY + MENU_H / 2 + 230 + 62);
+        this.menuBar.getComponent(UITransform).setContentSize(new Size(size.width, MENU_H));
+        this.botBar.setPosition(0, menuY + MENU_H / 2 + 116);
+        this.botBar.getComponent(UITransform).setContentSize(new Size(Math.min(size.width - 24, 1160), 230));
         this.applyCam();
     }
     swLabel: Label = null;
@@ -1050,6 +1042,25 @@ export default class RokMain extends Component {
     closeModule() {
         if (this.modulePanel) { this.modulePanel.destroy(); this.modulePanel = null; }
     }
+    /**
+     * 统一弹窗入口：全屏遮罩 + 自适应面板 + 统一底色/圆角/动画。
+     * 返回面板节点（以中心为原点），内容沿用既有逻辑写入即可。
+     * 面板尺寸随可见区域收缩，不再写死 570×660。
+     */
+    openModalPanel(name: string, w = 570, h = 660): Node {
+        this.closeModule();
+        const vs = this.viewSize();
+        const layer = UiKit.node(name + 'Layer', this.hudRoot, 0, 0, vs.width, vs.height);
+        this.modulePanel = layer;
+        const mask = UiKit.node('Mask', layer, 0, 0, vs.width, vs.height);
+        UiKit.rect(mask, UITheme.color.mask, 180);
+        UiKit.button(mask, () => this.closeModule());
+        const pw = Math.min(w, vs.width - 24), ph = Math.min(h, vs.height - 96);
+        const panel = UiKit.node(name, layer, 0, 0, pw, ph);
+        UiKit.rect(panel, UITheme.color.panel, 245, UITheme.radius.panel);
+        UiKit.animateIn(panel);
+        return panel;
+    }
     moduleAction(name: string, y: number, text: string, cb: () => void, enabled = true) {
         const b = this.mk(name, this.modulePanel, 0, y, 480, 50);
         this.rect(b, enabled ? '#3B6F9C' : '#394650', 245, 10);
@@ -1059,9 +1070,7 @@ export default class RokMain extends Component {
     openModule(kind: 'bag' | 'activity' | 'alliance' | 'task' | 'build') {
         this.closeModule();
         const title = {bag:'背包',activity:'活动',alliance:'联盟',task:'任务',build:'建造'}[kind];
-        const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
-        this.rect(panel, '#152638', 245, 18);
-        this.animatePanel(panel);
+        const panel = this.openModalPanel('ModulePanel', 570, 660);
         this.lab(this.mk('Title', panel, -80, 275, 300, 42), title, 26, '#F5C542');
         const close = this.mk('Close', panel, 245, 275, 50, 45);
         this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
@@ -1257,9 +1266,7 @@ export default class RokMain extends Component {
     }
     openPointsShop() {
         this.closeModule();
-        const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
-        this.rect(panel, '#152638', 245, 18);
-        this.animatePanel(panel);
+        const panel = this.openModalPanel('ModulePanel', 570, 660);
         this.lab(this.mk('Title', panel, -70, 275, 300, 42), '积分商店', 26, '#F5C542');
         this.lab(this.mk('Pt', panel, 190, 275, 120, 32), '积分 ' + this.fmt(this.points), 16, '#FF9E5E');
         const close = this.mk('Close', panel, 245, 275, 50, 45);
@@ -1300,9 +1307,7 @@ export default class RokMain extends Component {
     gachaResultPanel: Node = null;
     openGacha() {
         this.closeModule();
-        const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
-        this.rect(panel, '#152638', 245, 18);
-        this.animatePanel(panel);
+        const panel = this.openModalPanel('ModulePanel', 570, 660);
         this.lab(this.mk('Title', panel, -80, 275, 300, 42), '英雄招募', 26, '#F5C542');
         this.lab(this.mk('Gem', panel, 200, 275, 130, 32), '宝石 ' + this.fmt(this.res.gem), 16, '#7FDBFF');
         const close = this.mk('Close', panel, 245, 275, 50, 45);
@@ -1380,9 +1385,7 @@ export default class RokMain extends Component {
     }
     showGachaResult(results: { text: string; rarity: string }[], times: number) {
         this.closeModule();
-        const panel = this.modulePanel = this.mk('GachaResult', this.hudRoot, 0, 0, 570, 660);
-        this.rect(panel, '#152638', 245, 18);
-        this.animatePanel(panel);
+        const panel = this.openModalPanel('GachaResult', 570, 660);
         this.lab(this.mk('Title', panel, 0, 275, 400, 42), `${times === 10 ? '十连' : '单抽'}结果`, 26, '#F5C542');
         const close = this.mk('Close', panel, 245, 275, 50, 45);
         this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
@@ -1405,9 +1408,7 @@ export default class RokMain extends Component {
         const g = this.generals.find(x => x.id === id);
         if (!g) return;
         this.closeModule();
-        const panel = this.modulePanel = this.mk('HeroDetail', this.hudRoot, 0, 0, 570, 660);
-        this.rect(panel, '#152638', 245, 18);
-        this.animatePanel(panel);
+        const panel = this.openModalPanel('HeroDetail', 570, 660);
         this.lab(this.mk('Title', panel, -60, 275, 360, 42), g.name, 26, '#F5C542');
         this.lab(this.mk('Star', panel, 200, 275, 100, 32), '★' + g.star, 18, '#F5C542');
         const close = this.mk('Close', panel, 245, 275, 50, 45);
@@ -1456,9 +1457,7 @@ export default class RokMain extends Component {
         if (!this.lastBattle) return;
         const b = this.lastBattle;
         this.closeModule();
-        const panel = this.modulePanel = this.mk('BattleReport', this.hudRoot, 0, 0, 570, 660);
-        this.rect(panel, '#152638', 245, 18);
-        this.animatePanel(panel);
+        const panel = this.openModalPanel('BattleReport', 570, 660);
         this.lab(this.mk('Title', panel, 0, 275, 420, 42), b.title, 28, b.win ? '#5CD97A' : '#E85C5C');
         const close = this.mk('Close', panel, 245, 275, 50, 45);
         this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
@@ -1497,9 +1496,7 @@ export default class RokMain extends Component {
     }
     openMainTask() {
         this.closeModule();
-        const panel = this.modulePanel = this.mk('MainTask', this.hudRoot, 0, 0, 570, 660);
-        this.rect(panel, '#152638', 245, 18);
-        this.animatePanel(panel);
+        const panel = this.openModalPanel('MainTask', 570, 660);
         const ch = this.mainChapters[this.mainChapter - 1];
         const title = ch ? `主线 · ${ch.name}` : '主线 · 已全部完成';
         this.lab(this.mk('Title', panel, -70, 275, 380, 42), title, 24, '#F5C542');
@@ -1554,9 +1551,7 @@ export default class RokMain extends Component {
     // 底部主菜单信息面板（统帅/出征/赛季，本地演示）
     openMainTab(kind: string) {
         this.closeModule();
-        const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
-        this.rect(panel, '#152638', 245, 18);
-        this.animatePanel(panel);
+        const panel = this.openModalPanel('ModulePanel', 570, 660);
         this.lab(this.mk('Title', panel, -80, 275, 300, 42), kind, 26, '#F5C542');
         const close = this.mk('Close', panel, 245, 275, 50, 45);
         this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
@@ -1825,10 +1820,13 @@ export default class RokMain extends Component {
     renderChat() {
         if (!this.chatNode) return;
         this.chatNode.removeAllChildren();
-        this.rect(this.chatNode, '#0A141C', 150, 10);
-        this.chatLines.forEach((l, i) => {
-            this.lab(this.mk('L' + i, this.chatNode, 0, 35 - i * 32, 310, 28), l, 14, '#CFE6EA');
-        });
+        this.rect(this.chatNode, UITheme.color.panelDeep, 150, 8);
+        const w = this.chatNode.getComponent(UITransform).width;
+        // 聊天占一行：只显示最新一条，超出宽度截断
+        const latest = this.chatLines.length ? this.chatLines[this.chatLines.length - 1] : '';
+        const l = this.lab(this.mk('L', this.chatNode, 0, 0, w - 16, 30), latest, UITheme.fs.body, '#CFE6EA');
+        l.horizontalAlign = Label.HorizontalAlign.LEFT;
+        l.overflow = Label.Overflow.SHRINK;
     }
     log(s: string) {
         this.chatLines.push('[系统]' + s);
@@ -1854,30 +1852,38 @@ export default class RokMain extends Component {
     refreshQueue() {
         if (!this.queueNode) return;
         this.queueNode.removeAllChildren();
-        this.rect(this.queueNode, '#1A2230', 180, 10);
+        this.rect(this.queueNode, UITheme.color.panelAlt, 180, 8);
+        const w = this.queueNode.getComponent(UITransform).width;
         const rows: { label: string; pct: number; color: string }[] = [];
         if (this.buildJob) {
-            rows.push({ label: `建造 ${this.buildJob.name} ${this.formatDuration((this.buildJob.endAt - Date.now()) / 1000)}`, pct: 0.5, color: '#F5C542' });
+            rows.push({ label: `建造 ${this.buildJob.name} ${this.formatDuration((this.buildJob.endAt - Date.now()) / 1000)}`, pct: 0.5, color: UITheme.color.gold });
         }
-        if (this.trainJob) rows.push({ label: `征兵 ${this.formatDuration((this.trainJob.endAt - Date.now()) / 1000)}`, pct: 0.5, color: '#5CD97A' });
-        this.marches.slice(0, 3).forEach(m => {
+        if (this.trainJob) rows.push({ label: `征兵 ${this.formatDuration((this.trainJob.endAt - Date.now()) / 1000)}`, pct: 0.5, color: UITheme.color.green });
+        this.marches.forEach(m => {
             const pct = m.gathering ? (m.loadCap > 0 ? Math.min(1, m.gathered / m.loadCap) : 0) : Math.min(1, m.t);
             const act = m.returning ? '返回' : m.action === 'gather' ? '采集' : m.action === 'attack' ? '攻击' : '集结';
-            rows.push({ label: `${act}中 ${Math.floor(pct * 100)}%`, pct, color: m.gathering ? '#F5C542' : '#3AA6FF' });
+            rows.push({ label: `${act}中 ${Math.floor(pct * 100)}%`, pct, color: m.gathering ? UITheme.color.gold : '#3AA6FF' });
         });
-        if (rows.length === 0) {
-            this.lab(this.mk('Q0', this.queueNode, 0, 0, 200, 30), '队列：空闲', 15, '#8FB0B8');
-            return;
-        }
-        rows.slice(0, 3).forEach((row, i) => {
-            const y = 40 - i * 38;
-            this.lab(this.mk('Q' + i, this.queueNode, 0, y, 200, 26), row.label, 14, row.color);
-            const bar = this.mk('QB' + i, this.queueNode, 0, y - 18, 190, 8);
-            const g = bar.addComponent(Graphics);
-            g.fillColor = new Color().fromHEX('#0A141C'); g.roundRect(-95, -4, 190, 8, 4); g.fill();
-            g.fillColor = new Color().fromHEX(row.color);
-            if (row.pct > 0) g.roundRect(-95, -4, Math.max(6, 190 * row.pct), 8, 4); g.fill();
-        });
+        const row = rows.length ? rows[0] : { label: `(${this.mainStep}/${this.mainChapters[this.mainChapter - 1]?.steps.length || 3}) ${this.currentTaskLabel()}`, pct: this.mainProgress(), color: UITheme.color.dim };
+        // 任务队列占一行：进度条画在行底，文字叠在上方
+        const bar = this.mk('QBar', this.queueNode, 0, -10, w - 16, 6);
+        const g = bar.addComponent(Graphics);
+        g.fillColor = new Color().fromHEX(UITheme.color.panelDeep); g.roundRect(-(w - 16) / 2, -3, w - 16, 6, 3); g.fill();
+        g.fillColor = new Color().fromHEX(row.color);
+        if (row.pct > 0) g.roundRect(-(w - 16) / 2, -3, Math.max(6, (w - 16) * row.pct), 6, 3); g.fill();
+        const l = this.lab(this.mk('QText', this.queueNode, 0, 3, w - 20, 26), row.label, UITheme.fs.body, row.color);
+        l.horizontalAlign = Label.HorizontalAlign.LEFT;
+        l.overflow = Label.Overflow.SHRINK;
+    }
+    currentTaskLabel(): string {
+        const ch = this.mainChapters[this.mainChapter - 1];
+        const st = ch?.steps[this.mainStep];
+        return st ? st.label : '征途继续';
+    }
+    mainProgress(): number {
+        const ch = this.mainChapters[this.mainChapter - 1];
+        if (!ch) return 0;
+        return ch.steps.length ? Math.min(1, this.mainStep / ch.steps.length) : 0;
     }
     fmt(n: number): string { return n >= 10000 ? (n / 10000).toFixed(1) + '万' : '' + Math.floor(n); }
     updateRes() {

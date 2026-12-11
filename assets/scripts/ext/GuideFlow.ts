@@ -14,6 +14,7 @@ import {
     _decorator, Component, Node, Label, Sprite, UITransform, Size, Vec3, v3,
     Color, Graphics, UIOpacity, Button, director, view, sys, tween,
 } from 'cc';
+import { UiKit, UITheme, viewSize } from './UiKit';
 
 const { ccclass } = _decorator;
 const L = 33554432; // UI_2D
@@ -89,10 +90,11 @@ export default class GuideFlow extends Component {
     // ============================================================
 
     private build(): void {
-        this.root = this.mk('Root', this.node, 0, 0, 720, 1280);
+        const vs = viewSize();
+        this.root = this.mk('Root', this.node, 0, 0, vs.width, vs.height);
 
         // 遮罩（镂空由 4 块矩形拼成）
-        this.maskG = this.mk('Mask', this.root, 0, 0, 720, 1280).addComponent(Graphics);
+        this.maskG = this.mk('Mask', this.root, 0, 0, vs.width, vs.height).addComponent(Graphics);
         const maskNode = this.maskG.node;
         maskNode.on(Node.EventType.TOUCH_END, () => this.next(), this); // 点空白继续
 
@@ -263,36 +265,15 @@ export default class GuideFlow extends Component {
     // ============================================================
 
     private mk(name: string, parent: Node, x: number, y: number, w: number, h: number): Node {
-        const n = new Node(name); n.layer = L; n.parent = parent;
-        n.setPosition(v3(x, y, 0));
-        n.addComponent(UITransform).setContentSize(new Size(w, h));
-        return n;
+        return UiKit.node(name, parent, x, y, w, h);
     }
     private rect(n: Node, hex: string, alpha = 255, radius = 0): Graphics {
-        const g = n.getComponent(Graphics) || n.addComponent(Graphics);
-        g.clear();
-        const ut = n.getComponent(UITransform), w = ut.width, h = ut.height;
-        g.fillColor = new Color().fromHEX(hex); g.fillColor.a = alpha;
-        if (radius > 0) g.roundRect(-w / 2, -h / 2, w, h, radius); else g.rect(-w / 2, -h / 2, w, h);
-        g.fill(); return g;
+        return UiKit.rect(n, hex, alpha, radius);
     }
-    private lab(n: Node, text: string, fs: number, color = '#EAF6F6'): Label {
-        let host = n;
-        if (n.getComponent(Graphics) || n.getComponent(Sprite) || n.getComponent(Label)) {
-            const ut = n.getComponent(UITransform);
-            host = this.mk('Txt', n, 0, 0, ut.width, ut.height);
-        }
-        const l = host.addComponent(Label); l.string = text; l.fontSize = fs; l.lineHeight = fs + 4;
-        l.color = new Color().fromHEX(color); l.isBold = true;
-        l.horizontalAlign = Label.HorizontalAlign.CENTER; l.verticalAlign = Label.VerticalAlign.CENTER;
-        return l;
+    private lab(n: Node, text: string, fs: number, color = UITheme.color.text): Label {
+        return UiKit.label(n, text, fs, color);
     }
     private mkBtn(parent: Node, name: string, x: number, y: number, w: number, h: number, text: string, cb: Function): Node {
-        const n = this.mk(name, parent, x, y, w, h);
-        this.rect(n, '#2E6FD8', 250, 8);
-        this.lab(n, text, 15, '#FFFFFF');
-        n.addComponent(Button).transition = Button.Transition.SCALE;
-        n.on(Button.EventType.CLICK, cb, this);
-        return n;
+        return UiKit.mkButton(parent, name, x, y, w, h, text, cb);
     }
 }

@@ -19,6 +19,7 @@ import {
 import { NetManager } from '../network/socket/NetManager';
 import GuideFlow, { TutorialStep } from './GuideFlow';
 import CivSelect, { FactionCfg } from './CivSelect';
+import { UiKit, UITheme, viewSize } from './UiKit';
 
 const { ccclass } = _decorator;
 const L = 33554432; // UI_2D
@@ -181,9 +182,10 @@ export default class DramaPlayer extends Component {
         if (mode === 'guide') this.guidePageIndex = pageOrChapter;
         else this.curChapter = this.cfg.chapters[pageOrChapter] || this.cfg.chapters[0];
 
-        this.root = this.mk('DramaRoot', this.node, 0, 0, 720, 1280);
+        const vs = viewSize();
+        this.root = this.mk('DramaRoot', this.node, 0, 0, vs.width, vs.height);
         // 竖屏开场视频在 UI 底层，根节点不能画不透明黑底，否则会把视频挡住
-        if (!(mode === 'guide' && this.verticalIntro)) this.rect(this.root, '#050810', 248);
+        if (!(mode === 'guide' && this.verticalIntro)) this.rect(this.root, UITheme.color.bg, 248);
         this.animateIn(this.root);
         this.buildVideo();
         this.buildHud();
@@ -221,8 +223,8 @@ export default class DramaPlayer extends Component {
     /** 根据屏幕尺寸重排（竖屏开场全屏铺满；其余横屏大屏/竖版 letterbox） */
     private layout(): void {
         if (!this.root || !this.root.isValid) return;
-        const s = view.getVisibleSize();
-        const w = s.width || 720, h = s.height || 1280;
+        const s = viewSize();
+        const w = s.width, h = s.height;
         this.root.getComponent(UITransform).setContentSize(new Size(w, h));
         const landscape = w > h;
 
@@ -516,7 +518,8 @@ export default class DramaPlayer extends Component {
     // ============================================================
 
     private buildVideo(): void {
-        this.videoNode = this.mk('Video', this.root, 0, 0, 700, 394);
+        const vs = viewSize();
+        this.videoNode = this.mk('Video', this.root, 0, 0, vs.width, vs.height);
         const vert = this.verticalIntro && this.mode === 'guide';
         if (!vert) this.rect(this.videoNode, '#000000', 255);
         this.vp = this.videoNode.addComponent(VideoPlayer);
@@ -532,19 +535,20 @@ export default class DramaPlayer extends Component {
     private buildHud(): void {
         // 竖屏全屏开场：极简 HUD（顶部标题+跳过，底部字幕+进入按钮）
         if (this.verticalIntro && this.mode === 'guide') { this.buildVerticalHud(); return; }
-        const s = view.getVisibleSize();
-        const hud = this.mk('Hud', this.root, 0, -((s.height || 1280) / 2) + 100, 720, 200);
+        const vs = viewSize();
+        const hudW = Math.min(vs.width - 24, 1160);
+        const hud = this.mk('Hud', this.root, 0, UiKit.bottom(100), hudW, 200);
 
-        this.titleLabel = this.lab(this.mk('Title', hud, 0, 150, 560, 40),
-            this.mode === 'guide' ? '序章·引导' : (this.curChapter?.title || '短剧'), 22, '#F5C542');
-        this.statusLabel = this.lab(this.mk('Status', hud, 0, 112, 560, 28), '', 14, '#9FC3D6');
+        this.titleLabel = this.lab(this.mk('Title', hud, 0, 150, hudW - 160, 40),
+            this.mode === 'guide' ? '序章·引导' : (this.curChapter?.title || '短剧'), 22, UITheme.color.gold);
+        this.statusLabel = this.lab(this.mk('Status', hud, 0, 112, hudW - 160, 28), '', 14, UITheme.color.sub);
 
         // 字幕条
-        this.rect(this.mk('SubBg', hud, 0, 66, 600, 46), '#0A141C', 210, 8);
-        this.subtitleLabel = this.lab(this.mk('Subtitle', hud, 0, 66, 580, 42), '', 16, '#EAF6F6');
+        this.rect(this.mk('SubBg', hud, 0, 66, hudW - 120, 46), UITheme.color.panelDeep, 210, 8);
+        this.subtitleLabel = this.lab(this.mk('Subtitle', hud, 0, 66, hudW - 140, 42), '', 16, UITheme.color.text);
 
         // 进度条
-        this.progressG = this.mk('Progress', hud, 0, 30, 600, 8).addComponent(Graphics);
+        this.progressG = this.mk('Progress', hud, 0, 30, hudW - 120, 8).addComponent(Graphics);
 
         // 控制按钮
         const playText = this.mode === 'guide' ? (this.cfg.intro?.enterText || '进入战场') : '暂停';
@@ -574,48 +578,50 @@ export default class DramaPlayer extends Component {
      * 不显示横屏章节控制（大屏 / 快进 / 关闭）。
      */
     private buildVerticalHud(): void {
-        const s = view.getVisibleSize();
-        const w = s.width || 720, h = s.height || 1280;
+        const vs = viewSize();
+        const w = vs.width, h = vs.height;
         const hud = this.mk('Hud', this.root, 0, 0, w, h);
 
-        // 顶部：PROLOGUE 标题 + 跳过
-        const top = this.mk('VTop', hud, 0, 0, w - 32, 96);
+        // 顶部：PROLOGUE 标题（左） + 右上角「跳过 ›」
+        const top = this.mk('VTop', hud, 0, 0, w, 96);
         this.vTopBar = top;
         const intro = this.cfg.intro;
         this.titleLabel = this.lab(
-            this.mk('VTitle', top, -70, 0, Math.max(200, w - 200), 44),
-            `${intro?.label || 'PROLOGUE'}  ${intro?.title || ''}`, 18, '#F5C542');
-        this.mkBtn(top, 'VSkip', (w - 32) / 2 - 70, 0, 120, 44, '跳过 ›', () => this.skipGuide());
+            this.mk('VTitle', top, -76, 0, Math.max(160, w - 260), 44),
+            `${intro?.label || 'PROLOGUE'}  ${intro?.title || ''}`, 18, UITheme.color.gold);
+        this.titleLabel.horizontalAlign = Label.HorizontalAlign.LEFT;
+        // 跳过固定在右上角（UiKit.right：距右边缘留白）
+        this.mkBtn(top, 'VSkip', UiKit.right(78), 0, 116, 44, '跳过 ›', () => this.skipGuide());
 
         // 底部：字幕 / 提示 / 文字进度 / 主按钮
-        const bottom = this.mk('VBottom', hud, 0, 0, w - 32, 300);
+        const bottom = this.mk('VBottom', hud, 0, 0, w, 300);
         this.vBottomBar = bottom;
-        this.rect(this.mk('VSubBg', bottom, 0, 46, Math.max(200, w - 64), 52), '#0A141C', 205, 10);
+        this.rect(this.mk('VSubBg', bottom, 0, 46, Math.max(200, w - 48), 52), UITheme.color.panelDeep, 205, 10);
         this.subtitleLabel = this.lab(
-            this.mk('VSubtitle', bottom, 0, 46, Math.max(200, w - 80), 48),
-            intro?.subtitle || '', 15, '#EAF6F6');
+            this.mk('VSubtitle', bottom, 0, 46, Math.max(200, w - 64), 48),
+            intro?.subtitle || '', 15, UITheme.color.text);
         this.statusLabel = this.lab(
-            this.mk('VStatus', bottom, 0, 4, Math.max(200, w - 64), 28), '', 13, '#9FC3D6');
+            this.mk('VStatus', bottom, 0, 4, Math.max(200, w - 48), 28), '', 13, UITheme.color.sub);
         // 文字进度替代 Graphics 进度条：原生平台每帧 clear/fill 会触发 UIModelProxy 断言崩溃
         this.progressLabel = this.lab(
-            this.mk('VProgressText', bottom, 0, -30, Math.max(200, w - 64), 24),
-            '00:00 / 00:00', 12, '#7FDBFF');
-        this.mkBtn(bottom, 'VEnter', 0, -84, Math.min(360, w - 80), 56,
+            this.mk('VProgressText', bottom, 0, -30, Math.max(200, w - 48), 24),
+            '00:00 / 00:00', 12, UITheme.color.cyan);
+        this.mkBtn(bottom, 'VEnter', 0, -84, Math.min(360, w - 64), 56,
             intro?.enterText || '进入战役战场', () => this.close(true));
 
         this.layoutVerticalHud(w, h);
         this.syncGuideText();
     }
 
-    /** 竖屏 HUD 顶部/底部贴边（含刘海/安全区） */
+    /** 竖屏 HUD 顶部/底部贴边（自适应安全区） */
     private layoutVerticalHud(w: number, h: number): void {
-        const topInset = Math.max(50, Math.min(110, h * 0.06));
-        const bottomInset = Math.max(46, Math.min(96, h * 0.05));
+        const topInset = Math.max(58, Math.min(120, h * 0.07));
+        const bottomInset = Math.max(52, Math.min(110, h * 0.06));
         if (this.vTopBar && this.vTopBar.isValid) {
-            this.vTopBar.setPosition(0, h / 2 - topInset - 48, 0);
+            this.vTopBar.setPosition(0, UiKit.top(topInset) - 48, 0);
         }
         if (this.vBottomBar && this.vBottomBar.isValid) {
-            this.vBottomBar.setPosition(0, -h / 2 + bottomInset + 150, 0);
+            this.vBottomBar.setPosition(0, UiKit.bottom(bottomInset) + 150, 0);
         }
     }
 
@@ -632,8 +638,8 @@ export default class DramaPlayer extends Component {
             this.chapterRoot.active = force ? !this.chapterRoot.active : true;
             return;
         }
-        const s = view.getVisibleSize();
-        const panelH = Math.min((s.height || 1280) - 260, 900);
+        const s = viewSize();
+        const panelH = Math.min(s.height - 260, 900);
         this.chapterRoot = this.mk('Chapters', this.root, 0, 0, 340, panelH);
         this.rect(this.chapterRoot, '#101C2A', 246, 12);
 
@@ -726,44 +732,23 @@ export default class DramaPlayer extends Component {
         g.fillColor = new Color().fromHEX('#F5C542'); g.rect(-300, -4, 600 * Math.max(0, Math.min(1, pct)), 8); g.fill();
     }
 
-    // ---------- 绘制助手 ----------
+    // ---------- 绘制助手（统一委托 UiKit，风格与全局一致） ----------
     private mk(name: string, parent: Node, x: number, y: number, w: number, h: number): Node {
-        const n = new Node(name); n.layer = L; n.parent = parent;
-        n.setPosition(v3(x, y, 0));
-        n.addComponent(UITransform).setContentSize(new Size(w, h));
-        return n;
+        return UiKit.node(name, parent, x, y, w, h);
     }
     private rect(n: Node, hex: string, alpha = 255, radius = 0): Graphics {
-        const g = n.getComponent(Graphics) || n.addComponent(Graphics);
-        g.clear();
-        const ut = n.getComponent(UITransform), w = ut.width, h = ut.height;
-        g.fillColor = new Color().fromHEX(hex); g.fillColor.a = alpha;
-        if (radius > 0) g.roundRect(-w / 2, -h / 2, w, h, radius); else g.rect(-w / 2, -h / 2, w, h);
-        g.fill(); return g;
+        return UiKit.rect(n, hex, alpha, radius);
     }
-    private lab(n: Node, text: string, fs: number, color = '#EAF6F6'): Label {
-        let host = n;
-        if (n.getComponent(Graphics) || n.getComponent(Sprite) || n.getComponent(Label)) {
-            host = this.mk('Txt', n, 0, 0, n.getComponent(UITransform).width, n.getComponent(UITransform).height);
-        }
-        const l = host.addComponent(Label); l.string = text; l.fontSize = fs; l.lineHeight = fs + 4;
-        l.color = new Color().fromHEX(color); l.isBold = true;
-        l.horizontalAlign = Label.HorizontalAlign.CENTER; l.verticalAlign = Label.VerticalAlign.CENTER;
-        return l;
+    private lab(n: Node, text: string, fs: number, color = UITheme.color.text): Label {
+        return UiKit.label(n, text, fs, color);
     }
     private mkBtn(parent: Node, name: string, x: number, y: number, w: number, h: number, text: string, cb: Function): void {
-        const n = this.mk(name, parent, x, y, w, h);
-        this.rect(n, '#2E6FD8', 250, 8);
-        this.lab(n, text, 15, '#FFFFFF');
-        n.addComponent(Button).transition = Button.Transition.SCALE;
-        n.on(Button.EventType.CLICK, cb, this);
+        UiKit.mkButton(parent, name, x, y, w, h, text, cb);
     }
     private btn(n: Node, cb: Function): void {
-        n.addComponent(Button).transition = Button.Transition.SCALE;
-        n.on(Button.EventType.CLICK, cb, this);
+        UiKit.button(n, cb);
     }
     private animateIn(n: Node): void {
-        tween(n).stop(); n.setScale(0.95, 0.95, 1);
-        tween(n).to(0.18, { scale: v3(1, 1, 1) }, { easing: 'backOut' }).start();
+        UiKit.animateIn(n);
     }
 }
