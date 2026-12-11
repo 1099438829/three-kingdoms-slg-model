@@ -289,10 +289,9 @@ export default class DramaPlayer extends Component {
         if (this.verticalIntro && this.mode === 'guide') {
             if (this.rotateHint) this.rotateHint.active = false;
             if (this.videoNode && this.videoNode.isValid) {
-                // 按屏幕宽度等比适配（16:9 素材在竖屏下高度更小），不再按高度放大裁切导致画面过大
-                const fitW = w;
-                const fitH = Math.min(h, fitW * 9 / 16);
-                this.videoNode.getComponent(UITransform).setContentSize(new Size(fitW, fitH));
+                // COVER 铺满：以高度为基准放大，左右超出屏幕的部分裁切（节点居中）
+                const coverW = Math.max(w, h * 9 / 16);
+                this.videoNode.getComponent(UITransform).setContentSize(new Size(coverW, h));
                 this.videoNode.setPosition(0, 0, 0);
             }
             const hud = this.root.getChildByName('Hud');
@@ -645,10 +644,10 @@ export default class DramaPlayer extends Component {
 
     private buildVideo(): void {
         const vs = viewSize();
-        // 竖屏开场按屏幕宽度适配（不按高度放大裁切），避免视频被放得过大
-        const fitW = vs.width;
-        const fitH = Math.min(vs.height, fitW * 9 / 16);
-        this.videoNode = this.mk('Video', this.root, 0, 0, fitW, fitH);
+        // 竖屏开场：按高度 COVER 铺满（9:16 素材在更瘦长屏幕上左右裁切），保持 keepAspectRatio=true
+        // 才能让 Cocos 的 HUD（跳过/字幕）正常浮在视频之上；keepAspectRatio=false 会让原生视频盖住 HUD
+        const coverW = Math.max(vs.width, vs.height * 9 / 16);
+        this.videoNode = this.mk('Video', this.root, 0, 0, coverW, vs.height);
         const vert = this.verticalIntro && this.mode === 'guide';
         if (!vert) this.rect(this.videoNode, '#000000', 255);
         this.vp = this.videoNode.addComponent(VideoPlayer);
