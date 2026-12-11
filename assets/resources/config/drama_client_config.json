@@ -1,5 +1,5 @@
 {
-  "title": "三国霸业 · 引导短剧 / 三国剧场（参考 sanguozhi 引导数据）",
+  "title": "维度觉醒 · 引导短剧 / 三国剧场（参考 sanguozhi 引导数据）",
   "videoBase": "videos/",
   "posterBase": "posters/",
   "videoSources": {
@@ -36,7 +36,7 @@
     { "dramaId": 3,  "chapter": 1, "title": "讨伐董卓", "video": "videos/ep03.mp4", "duration": 26, "lines": ["关东联军，共讨国贼。"] },
     { "dramaId": 4,  "chapter": 1, "title": "虎牢关",   "video": "videos/ep04.mp4", "duration": 26, "lines": ["三英战吕布，名震天下。"] },
     { "dramaId": 5,  "chapter": 1, "title": "迁都长安", "video": "videos/ep05.mp4", "duration": 26, "lines": ["焚洛阳，迁长安。"] },
-    { "dramaId": 6,  "chapter": 1, "title": "势力裂痕", "video": "videos/ep06.mp4", "duration": 26, "lines": ["联军各怀异心，分崩离析。"] },
+    { "dramaId": 6,  "chapter": 1, "title": "联盟裂痕", "video": "videos/ep06.mp4", "duration": 26, "lines": ["联军各怀异心，分崩离析。"] },
     { "dramaId": 7,  "chapter": 2, "title": "兖州之争", "video": "videos/ep07.mp4", "duration": 26, "lines": ["曹操据兖州，收青州兵。"] },
     { "dramaId": 8,  "chapter": 2, "title": "徐州易主", "video": "videos/ep08.mp4", "duration": 26, "lines": ["陶谦让徐州，刘备领牧。"] },
     { "dramaId": 9,  "chapter": 2, "title": "衣带诏",   "video": "videos/ep09.mp4", "duration": 26, "lines": ["衣带密诏，诛曹兴汉。"] },

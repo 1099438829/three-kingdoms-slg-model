@@ -10,7 +10,7 @@
   ],
   "sanctuaries": [
     {"id": "sanctuary_1", "name": "丰饶圣所", "tier": 1, "icon": "map/sanctuary_t1", "buff": {"type": "gathering_speed", "value": 0.1}, "position": [200, 280], "region": "R01", "same_name_stackable": false, "hold_seconds_to_capture": 14400, "contest_interval_days": 3, "dead_to_hospital_percent": 50},
-    {"id": "sanctuary_2", "name": "征伐名将祠", "tier": 2, "icon": "map/sanctuary_t2", "buff": {"type": "attack_percent", "value": 0.05}, "position": [820, 180], "region": "R02", "same_name_stackable": false, "hold_seconds_to_capture": 14400, "contest_interval_days": 3, "dead_to_hospital_percent": 50}
+    {"id": "sanctuary_2", "name": "征伐圣坛", "tier": 2, "icon": "map/sanctuary_t2", "buff": {"type": "attack_percent", "value": 0.05}, "position": [820, 180], "region": "R02", "same_name_stackable": false, "hold_seconds_to_capture": 14400, "contest_interval_days": 3, "dead_to_hospital_percent": 50}
   ],
   "resource_nodes": [
     {"id": "res_wood_1", "type": "wood", "level": 2, "icon": "map/res_wood", "position": [120, 340], "region": "R01", "load_per_unit": 10, "total_amount": 50000},

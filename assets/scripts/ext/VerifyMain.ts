@@ -137,13 +137,13 @@ export default class VerifyMain extends Component {
         const root = this.node;
         // 标题
         const title = this.mkNode('Title', root, new Vec3(0, 500, 0), new Size(680, 56));
-        const tl = title.addComponent(Label); tl.string = '三国霸业 · 扩展模块验证工程'; tl.fontSize = 26;
+        const tl = title.addComponent(Label); tl.string = '维度觉醒 · 扩展模块验证工程'; tl.fontSize = 26;
         // 按钮列
         const btns: [string, Function][] = [
             ['背包', () => ExtUIRouter.open({ name: 'ItemBag' })],
             ['铁匠铺', () => ExtUIRouter.open({ name: 'Forge' })],
-            ['势力领土', () => { ExtUnionCommand.getInstance().proxy.requestTerritory(); ExtUIRouter.open({ name: 'UnionTerritory' }); }],
-            ['主公装备', () => ExtUIRouter.open({ name: 'GeneralEquip', generalId: 1001 })],
+            ['联盟领土', () => { ExtUnionCommand.getInstance().proxy.requestTerritory(); ExtUIRouter.open({ name: 'UnionTerritory' }); }],
+            ['统帅装备', () => ExtUIRouter.open({ name: 'GeneralEquip', generalId: 1001 })],
             ['建旗(10,11)连通', () => this.testFlag(10, 11)],
             ['建旗(18,18)不连通', () => this.testFlag(18, 18)],
             ['跑自动断言', () => this.runAsserts()],
@@ -274,7 +274,7 @@ export default class VerifyMain extends Component {
         // 10 配置数量
         A('消耗品≥8', ExtConfig.item.items.filter((i: any) => i.type === 'consumable').length >= 8);
         A('装备≥4', ExtConfig.item.equipments.length >= 4);
-        A('区域≥3/关隘2/圣地2/资源点6', ExtConfig.map.regions.length >= 3 && ExtConfig.map.passes.length === 2 && ExtConfig.map.sanctuaries.length === 2 && ExtConfig.map.resource_nodes.length === 6);
+        A('区域≥3/关卡2/圣地2/资源点6', ExtConfig.map.regions.length >= 3 && ExtConfig.map.passes.length === 2 && ExtConfig.map.sanctuaries.length === 2 && ExtConfig.map.resource_nodes.length === 6);
         const pass = results.filter(r => r.startsWith('PASS')).length;
         this.log(`断言汇总: ${pass}/${results.length} PASS`);
         (window as any).__ASSERTS__ = results;
