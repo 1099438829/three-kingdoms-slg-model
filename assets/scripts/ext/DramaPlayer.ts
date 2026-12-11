@@ -62,6 +62,8 @@ export default class DramaPlayer extends Component {
     private cfg: DramaClientConfig = null;
     private sources: string[] = [];
     private sourceIndex = 0;
+    private loadTimer: any = null;      // 加载超时切换备源
+    private static readonly LOAD_TIMEOUT = 8; // 秒：主源迟迟不播放则切快速备源
 
     // ---------- UI ----------
     private root: Node = null;         // 全屏遮罩根
@@ -86,6 +88,7 @@ export default class DramaPlayer extends Component {
     // 原生视频层级：Android VideoPlayer 是独立原生 View，stayOnBottom=true 时沉到 Cocos 画布下方。
     // 此时需临时隐藏游戏层并把 2D 相机背景设为透明，视频才能透出；HUD 作为 Cocos UI 浮在视频之上。
     private gameLayer: Node = null;
+    private pendingGameLayer: Node = null;  // showGuide 传入，open() 内 close 后恢复
     private cam2d: Camera = null;
     private savedCamColor: Color = null;
 
@@ -132,7 +135,7 @@ export default class DramaPlayer extends Component {
             if (done) { onReady && onReady(); onDone && onDone(true); return; }
             const native = !sys.isBrowser;                    // 原生（Android/iOS）走竖屏全屏
             p.verticalIntro = native;
-            p.gameLayer = gameLayer || null;
+            p.pendingGameLayer = gameLayer || null;           // 交给 open() 使用（open 内 close(false) 会清空 gameLayer）
             p.onReady = onReady || null;
             p.readyFired = false;
             // 兜底：视频迟迟不就绪也要关闭加载页，避免卡死
@@ -201,6 +204,9 @@ export default class DramaPlayer extends Component {
 
     private open(mode: PlayerMode, pageOrChapter: number): void {
         this.close(false);
+        // close(false) 会清空 gameLayer，这里从 showGuide 传入的待用值恢复，供竖屏引导隐藏使用
+        if (this.pendingGameLayer && this.pendingGameLayer.isValid) this.gameLayer = this.pendingGameLayer;
+        this.pendingGameLayer = null;
         this.mode = mode;
         if (mode === 'guide') this.guidePageIndex = pageOrChapter;
         else this.curChapter = this.cfg.chapters[pageOrChapter] || this.cfg.chapters[0];
@@ -237,6 +243,7 @@ export default class DramaPlayer extends Component {
     /** 关闭播放器 */
     close(fireGuideDone = true): void {
         view.off('canvas-resize', this.layout, this);
+        if (this.loadTimer) { this.unschedule(this.loadTimer); this.loadTimer = null; }
         if (this.vp) {
             this.vp.stop();
             // Cocos 3.8 Node 无 offAll()，用 removeAllListeners 清理事件
@@ -342,12 +349,23 @@ export default class DramaPlayer extends Component {
     private applySource(url: string): void {
         if (!this.vp || !url) return;
         url = this.resolveUrl(url);
+        // 切源必须先 stop 再改 remoteURL，否则原生 VideoPlayer 可能继续缓冲旧地址不重新加载
+        try { this.vp.stop(); } catch (e) {}
         this.vp.resourceType = VideoPlayer.ResourceType.REMOTE;
         this.vp.remoteURL = url;
         this.vp.loop = false;
         this.vp.play();
         this.setStatus('加载中…');
         this.buildSubtitles();
+        // 慢源兜底：若 LOAD_TIMEOUT 秒仍未进入 PLAYING（如公网暂存源限速），自动切下一个备源
+        if (this.loadTimer) { this.unschedule(this.loadTimer); this.loadTimer = null; }
+        const idx = this.sourceIndex;
+        this.loadTimer = () => {
+            if (this.playing || this.sourceIndex !== idx) return;
+            this.setStatus('源加载缓慢，切换备源…');
+            this.onVideoError();
+        };
+        this.scheduleOnce(this.loadTimer, DramaPlayer.LOAD_TIMEOUT);
     }
 
     /** 播放出错：切下一个备源 */
@@ -387,6 +405,27 @@ export default class DramaPlayer extends Component {
     }
 
     update(dt: number): void {
+        // 竖屏引导期间每帧强制隐藏游戏层 + 相机透明，兜底异步构建/其他逻辑重新激活游戏层
+        // （主界面是 loadSprites().then 异步构建的，open() 里的单次隐藏会因竞态失效）
+        if (this.mode === 'guide' && this.verticalIntro) {
+            if (this.gameLayer && this.gameLayer.isValid && this.gameLayer.active) this.gameLayer.active = false;
+            // 相机兜底查找（open 时相机可能尚未就绪）
+            if (!this.cam2d || !this.cam2d.isValid) {
+                const canvas = this.node && this.node.parent;
+                if (canvas) for (const c of canvas.getComponentsInChildren(Camera)) {
+                    if (c && c.isValid && (c.visibility & L) !== 0) { this.cam2d = c; break; }
+                }
+            }
+            if (this.cam2d && this.cam2d.isValid && this.cam2d.clearColor && this.cam2d.clearColor.a !== 0) {
+                if (!this.savedCamColor) this.savedCamColor = this.cam2d.clearColor.clone();
+                this.cam2d.clearColor = new Color(0, 0, 0, 0);
+            }
+            // 短剧层保持最顶，避免异步构建的新节点盖住跳过按钮/HUD
+            const canvas = this.node && this.node.parent;
+            if (canvas && this.node.isValid && this.node.getSiblingIndex() !== canvas.children.length - 1) {
+                this.node.setSiblingIndex(canvas.children.length - 1);
+            }
+        }
         if (!this.playing || !this.vp) return;
         // 累计观看时长（服务端 80% 校验使用）
         this.watchSec += dt;
@@ -580,6 +619,7 @@ export default class DramaPlayer extends Component {
         this.vp.stayOnBottom = this.verticalIntro && this.mode === 'guide';
         this.vp.node.on(VideoPlayer.EventType.PLAYING, () => {
             this.playing = true; this.setStatus('播放中');
+            if (this.loadTimer) { this.unschedule(this.loadTimer); this.loadTimer = null; }
             if (this.mode === 'guide' && this.verticalIntro) this.fireReady();
         }, this);
         this.vp.node.on(VideoPlayer.EventType.PAUSED, () => { this.playing = false; }, this);
