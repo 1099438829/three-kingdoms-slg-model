@@ -62,8 +62,8 @@
   #tutMask{position:absolute;inset:0;background:rgba(3,6,12,.72);transition:clip-path .2s}
   #tutRing{position:absolute;border:3px solid var(--teal);border-radius:14px;box-shadow:0 0 0 2px #2ED9C355,0 0 30px #2ED9C377;opacity:0;transition:.2s}
   #tutRing.on{opacity:1}
-  .tut-card{position:absolute;left:50%;transform:translateX(-50%);width:620px;background:var(--panel);border:1px solid #2a4a66;
-    border-radius:18px;padding:24px 28px;box-shadow:0 14px 40px #0009}
+  .tut-card{position:absolute;left:50%;transform:translateX(-50%);width:min(620px,calc(100% - 48px));box-sizing:border-box;
+    background:var(--panel);border:1px solid #2a4a66;border-radius:18px;padding:24px 28px;box-shadow:0 14px 40px #0009}
   .tut-step{font-size:15px;color:var(--teal);letter-spacing:2px;font-weight:800}
   .tut-card h4{margin:10px 0 8px;font-size:28px;color:var(--gold)}
   .tut-card p{margin:0 0 18px;font-size:19px;color:#d6e6ee;line-height:1.7}
@@ -129,6 +129,24 @@
 
   .toast{position:absolute;left:50%;top:16%;transform:translateX(-50%);background:#0a141ce6;color:var(--gold);
     padding:16px 32px;border-radius:12px;font-size:24px;font-weight:700;z-index:99;pointer-events:none;transition:opacity .4s}
+
+  /* 选阵营（对齐 sanguozhi openCivSelect） */
+  #civSelect{position:absolute;inset:0;z-index:85;display:none;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 40%,#16263ae8,#05080ff7);padding:24px}
+  #civSelect.on{display:flex}
+  #civSelect h2{margin:0 0 6px;font-size:30px;color:var(--gold);letter-spacing:2px}
+  #civSelect .civ-sub{font-size:16px;color:var(--sub);margin-bottom:26px;text-align:center;line-height:1.6}
+  .civ-list{display:flex;flex-direction:column;gap:16px;width:100%;max-width:420px}
+  .civ{display:flex;align-items:center;gap:18px;padding:18px 20px;border-radius:16px;border:2px solid #ffffff1a;
+    background:linear-gradient(135deg,#1b2c40,#0e1a28);cursor:pointer;transition:transform .15s,border-color .15s}
+  .civ:active{transform:scale(.97)}
+  .civ .civ-flag{width:58px;height:58px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+    font-size:32px;font-weight:800;color:#fff;flex:0 0 auto}
+  .civ .civ-meta b{display:block;font-size:21px;color:#fff;margin-bottom:4px}
+  .civ .civ-meta span{font-size:14px;color:var(--sub)}
+  .civ[data-civ="wei"] .civ-flag{background:linear-gradient(135deg,#3a6fd8,#1b3f8f)}
+  .civ[data-civ="shu"] .civ-flag{background:linear-gradient(135deg,#2fa36b,#14663f)}
+  .civ[data-civ="wu"] .civ-flag{background:linear-gradient(135deg,#d8564a,#8f2b22)}
 </style>
 </head>
 <body>
@@ -160,6 +178,17 @@
 
     <!-- 新手引导遮罩 -->
     <div id="tutorial"><div id="tutMask"></div><div id="tutRing"></div></div>
+
+    <!-- 选阵营（对齐 sanguozhi runTutorial → openCivSelect） -->
+    <div id="civSelect">
+      <h2>选择你要效忠的阵营</h2>
+      <div class="civ-sub">天下大乱，群雄并起。<br>你的选择将决定初始主城与武将。</div>
+      <div class="civ-list">
+        <div class="civ" data-civ="wei"><div class="civ-flag">魏</div><div class="civ-meta"><b>魏 · 曹操</b><span>挟天子以令诸侯 · 攻击 +10% · 攻城 +15%</span></div></div>
+        <div class="civ" data-civ="shu"><div class="civ-flag">蜀</div><div class="civ-meta"><b>蜀 · 刘备</b><span>仁德之师名将云集 · 防御 +12% · 生命 +8%</span></div></div>
+        <div class="civ" data-civ="wu"><div class="civ-flag">吴</div><div class="civ-meta"><b>吴 · 孙权</b><span>据江东天险水战无敌 · 弓兵 +15% · 采集 +12%</span></div></div>
+      </div>
+    </div>
 
     <!-- 三国剧场 -->
     <div id="theater" class="hidden">
@@ -311,7 +340,23 @@ function endIntro(){
   intro.classList.add('hidden');
   soundPill.style.display='none';
   if(bigScreen) exitBigScreen();
-  startTutorial();
+  // 对齐 sanguozhi：开场短剧 → 选阵营 → 聚光引导
+  openCivSelect(()=>startTutorial());
+}
+
+/* ================= 选阵营（对齐 sanguozhi openCivSelect） ================= */
+function openCivSelect(done){
+  if(localStorage.getItem('sg_civ_chosen')){ done(); return; }
+  const civ=$('civSelect'); civ.classList.add('on'); mode='civ';
+  civ.querySelectorAll('.civ').forEach(el=>{
+    el.onclick=()=>{
+      const civId=el.dataset.civ;
+      localStorage.setItem('sg_civ_chosen',civId);
+      civ.classList.remove('on');
+      toast('已效忠 '+({wei:'曹魏',shu:'蜀汉',wu:'东吴'}[civId]||civId));
+      done();
+    };
+  });
 }
 
 /* ================= 新手引导（聚光灯） ================= */
@@ -478,9 +523,10 @@ function toast(msg){
 
 /* ================= 测试接口 ================= */
 window.__GUIDE__={
-  startIntro, endIntro, startTutorial, openTheater, playEpisode, toggleBigScreen,
+  startIntro, endIntro, openCivSelect, startTutorial, openTheater, playEpisode, toggleBigScreen,
   paintStep, finishTutorial,
   get state(){ return { mode, tutStep, tutRunning, curEp, playing, watchSec, bigScreen, continuous,
+    civ: localStorage.getItem('sg_civ_chosen')||'',
     videoSrc: video.currentSrc||video.src, subtitle: subtitle.textContent,
     chapters: CHAPTERS.length, episodes: EPISODES.length }; },
   DATA:{CHAPTERS,EPISODES,TUTORIAL_STEPS}
