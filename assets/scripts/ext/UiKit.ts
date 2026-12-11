@@ -43,6 +43,12 @@ export const UITheme = {
     bar: { top: 170, bottom: 96, titleH: 46 },
 };
 
+/** 当前可见尺寸（全屏自适应唯一来源） */
+export function viewSize(): { width: number; height: number } {
+    const s = view.getVisibleSize();
+    return { width: s.width || 720, height: s.height || 1280 };
+}
+
 export interface SafeInsets { top: number; bottom: number; left: number; right: number; }
 export interface SafeBounds extends SafeInsets { width: number; height: number; }
 

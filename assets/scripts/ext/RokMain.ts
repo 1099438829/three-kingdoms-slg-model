@@ -12,7 +12,6 @@ import DramaPlayer from './DramaPlayer';
 import LoadingView from './LoadingView';
 import { UiKit, UITheme, viewSize } from './UiKit';
 import { ExtArmyProxy, ArmyCommand, ServerArmy, armyErrorMessage } from './ExtArmyProxy';
-import { ExtArmyProxy, ArmyCommand, ServerArmy, armyErrorMessage } from './ExtArmyProxy';
 import ExtGeneralProxy, { HeroRankEntry } from './ExtGeneralProxy';
 import { EventMgr } from '../utils/EventMgr';
 const { ccclass } = _decorator;
@@ -1504,7 +1503,7 @@ export default class RokMain extends Component {
             const button = this.mk('Value', row, 130, 0, 130, 38);
             this.rect(button, this.settings[key] ? '#3B6F9C' : '#394650', 245, 8);
             this.lab(button, this.settings[key] ? '开启' : '关闭', 14);
-            this.btn(button, () => { const value = !Boolean(this.settings[key]); this.settings[key] = value as any; this.saveSettings(); this.openSettings(); });
+            this.btn(button, () => { (this.settings as any)[key] = !this.settings[key]; this.saveSettings(); this.openSettings(); });
         });
         this.moduleAction('ClearSave', -100, '清理本地演示存档', () => {
             if (typeof sys.localStorage !== 'undefined') { sys.localStorage.removeItem(this.saveKey); sys.localStorage.removeItem('rok_guide_version_v1'); }

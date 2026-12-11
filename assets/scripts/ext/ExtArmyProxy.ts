@@ -69,7 +69,7 @@ export class ExtArmyProxy {
     private onWarReportPush(packet: any): void { EventMgr.emit('ext.warReport.updated', packet); }
 
     public list(cityId: number): Promise<ArmyResponse<{ cityId: number; armys: ServerArmy[] }>> {
-        return this.request('army.myList', { cityId }).then(r => {
+        return this.request<{ cityId: number; armys: ServerArmy[] }>('army.myList', { cityId }).then(r => {
             if (r.msg && Array.isArray(r.msg.armys)) {
                 const seen = new Set<number>();
                 r.msg.armys = r.msg.armys.filter(a => a && !seen.has(a.id) && (seen.add(a.id), true));
