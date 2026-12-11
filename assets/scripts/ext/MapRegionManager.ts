@@ -7,7 +7,7 @@
  * 坐标：配置 position 为地图像素坐标；MapUtil.mapCellToPixelPoint 为格子→像素（真实API）
  *   本层节点与原 mapLayer 同父同锚点，直接使用地图像素坐标定位
  */
-import { _decorator, Component, Node, Sprite, SpriteFrame, UITransform, tween, UIOpacity, Vec3, resources, Size } from 'cc';
+import { _decorator, Component, Node, Sprite, SpriteFrame, UITransform, tween, UIOpacity, Vec3, resources, Size, Layers } from 'cc';
 import { ExtConfig } from './ExtConfig';
 import ExtMapCommand from './ExtMapCommand';
 import { EventMgr } from '../utils/EventMgr';
@@ -28,6 +28,8 @@ export default class MapRegionManager extends Component {
     public attach(layer: Node): void {
         if (!layer || !ExtConfig.map) return;
         this.layer = layer;
+        this.layer.layer = Layers.Enum.UI_2D;
+        this.layer.setSiblingIndex(Math.max(0, this.layer.parent ? this.layer.parent.children.length - 2 : 0));
         const cfg = ExtConfig.map;
         cfg.passes.forEach((p: any) => this.spawnIcon(p.pass_id, p.icon, p.position, 128, 'pass', this.passNodes));
         cfg.sanctuaries.forEach((s: any) => this.spawnIcon(s.id, s.icon, s.position, 96, 'sanctuary', this.sanctuaryNodes));
@@ -42,6 +44,8 @@ export default class MapRegionManager extends Component {
 
     private spawnIcon(id: string, icon: string, pos: number[], size: number, kind: string, store: Map<string, Node>): void {
         const n = new Node(`${kind}_${id}`);
+        n.layer = Layers.Enum.UI_2D;
+        n.setSiblingIndex(0);
         const ut = n.addComponent(UITransform);
         ut.setContentSize(new Size(size, size));
         const sp = n.addComponent(Sprite);
@@ -70,10 +74,12 @@ export default class MapRegionManager extends Component {
         for (let x = x1; x < x2; x += 256) {
             for (let y = y1; y < y2; y += 256) {
                 const t = new Node(`fog_${x}_${y}`);
+                t.layer = Layers.Enum.UI_2D;
+                t.setSiblingIndex(0);
                 t.addComponent(UITransform).setContentSize(new Size(256, 256));
                 const sp = t.addComponent(Sprite);
                 sp.sizeMode = Sprite.SizeMode.CUSTOM;
-                resources.load(ExtConfig.map.fog.tile + '/spriteFrame', SpriteFrame, (e, sf) => {
+                resources.load('map/fog/fog_tile/spriteFrame', SpriteFrame, (e, sf) => {
                     if (!e && sp.isValid) sp.spriteFrame = sf;
                 });
                 const op = t.addComponent(UIOpacity);

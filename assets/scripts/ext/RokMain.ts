@@ -12,6 +12,9 @@ import DramaPlayer from './DramaPlayer';
 import LoadingView from './LoadingView';
 import { UiKit, UITheme, viewSize } from './UiKit';
 import { ExtArmyProxy, ArmyCommand, ServerArmy, armyErrorMessage } from './ExtArmyProxy';
+import { ExtArmyProxy, ArmyCommand, ServerArmy, armyErrorMessage } from './ExtArmyProxy';
+import ExtGeneralProxy, { HeroRankEntry } from './ExtGeneralProxy';
+import { EventMgr } from '../utils/EventMgr';
 const { ccclass } = _decorator;
 
 const L = 33554432; // UI_2D
@@ -137,12 +140,18 @@ export default class RokMain extends Component {
     spriteCache: Record<string, SpriteFrame> = {};
     rok3d: Rok3D = null;
     /** 设置为服务端队伍 id 后，出征和攻城由 Go 服务端权威处理。0 保留离线演示。 */
-    serverArmyId = 0;
+    private serverArmyId = 0;
+    private serverCityId = 0;
     serverArmy: ServerArmy | null = null;
     private armyProxy = ExtArmyProxy.getInstance();
+    private generalProxy = ExtGeneralProxy.getInstance();
+    private rankLoading = false;
+    private seenServerReports = new Set<number>();
+    private settings = { music: true, sound: true, musicVolume: 1, soundVolume: 1, vibration: true, autoDrama: true };
     private serverSyncPending = false;
     public enableServerArmy(armyId: number, cityId?: number): void {
         this.serverArmyId = Math.max(0, Math.floor(armyId || 0));
+        this.serverCityId = Math.max(0, Math.floor(cityId || 0));
         if (cityId) this.syncServerArmy(cityId);
     }
     chatLines: string[] = [];
@@ -150,6 +159,9 @@ export default class RokMain extends Component {
 
     onLoad() {
         try { if (profiler && (profiler as any).hideStats) (profiler as any).hideStats(); } catch (e) {}
+        this.loadSettings();
+        EventMgr.on('ext.army.updated', this.onServerArmyPush, this);
+        EventMgr.on('ext.warReport.updated', this.onServerWarPush, this);
         // 1) 启动即显示全屏加载页，盖住主界面与视频层
         LoadingView.show();
         LoadingView.setProgress(0.05);
@@ -491,7 +503,18 @@ export default class RokMain extends Component {
     }
     hideSel() { if (this.selPanel) this.selPanel.active = false; this.selTarget = null; }
 
-    /** 配置服务端队伍并同步一次最新状态。登录流程可在进入角色后调用。 */
+    private onServerArmyPush(packet: any): void {
+        const army = packet?.body?.msg?.army || packet?.msg?.army || packet?.army;
+        if (army && Number(army.id) === this.serverArmyId) {
+            this.serverArmy = army;
+            this.syncServerArmy(Number(army.cityId || 0));
+        }
+    }
+    private onServerWarPush(packet: any): void {
+        if (this.serverArmyId > 0) this.openServerReports();
+    }
+
+
     syncServerArmy(cityId: number): void {
         if (this.serverSyncPending || !cityId) return;
         this.serverSyncPending = true;
@@ -505,6 +528,10 @@ export default class RokMain extends Component {
             if (army) {
                 this.serverArmy = army;
                 this.serverArmyId = army.id;
+                const target = this.objs.find(o => Math.round(o.x) === army.to_x && Math.round(o.y) === army.to_y) || null;
+                if (army.cmd !== ArmyCommand.idle && army.end > Math.floor(Date.now() / 1000)) {
+                    this.createServerMarch(army, army.cmd === ArmyCommand.attack ? 'attack' : 'defend', target);
+                }
                 this.log(`已同步第${army.order}队，兵力 ${army.soldiers.reduce((a, b) => a + b, 0)}`);
             }
         }).catch(() => this.log('出征服务暂不可用，当前仍可使用离线演示。'))
@@ -524,6 +551,14 @@ export default class RokMain extends Component {
         const now = Math.floor(Date.now() / 1000);
         const dur = Math.max(1.5, army.end - army.start);
         const elapsed = Math.max(0, now - army.start);
+        const existing = this.marches.find(m => m.server && m.serverArmyId === army.id);
+        if (existing) {
+            existing.from = from; existing.to = to; existing.dur = dur; existing.t = Math.min(1, elapsed / dur);
+            existing.returning = army.cmd === ArmyCommand.back; existing.target = target;
+            if (unit.isValid) unit.destroy();
+            if (line.node.isValid) line.node.destroy();
+            return;
+        }
         const m: March = { id: this.marchSeq++, unit, line, from, to, t: Math.min(1, elapsed / dur), dur, target, action, returning: army.cmd === ArmyCommand.back, troops: army.soldiers.reduce((a, b) => a + b, 0), gathered: 0, loadCap: 0, gatherRate: 0, gathering: false, prog: null, cart: null, server: true, serverArmyId: army.id };
         this.marches.push(m);
         this.lab(this.mk('ServerAct' + m.id, unit, 0, 330, 600, 56), action === 'attack' ? '攻城行军' : '服务端行军', 30, '#FFFFFF');
@@ -549,13 +584,15 @@ export default class RokMain extends Component {
 
     private syncServerAfterArrival(m: March, index: number): void {
         this.armyProxy.reports().then(result => {
-            const report = result.msg && result.msg.list && result.msg.list[0];
+            const report = result.msg && result.msg.list && result.msg.list.find((r: any) => !this.seenServerReports.has(Number(r.id)));
             if (result.code === 0 && report) {
+                this.seenServerReports.add(Number(report.id));
                 this.log(`战报已生成：${report.result === 2 ? '战斗胜利' : '战斗失败'}（${report.x},${report.y}）`);
                 this.lastBattle = { title: report.result === 2 ? '攻城胜利' : '攻城结果', win: report.result === 2, lines: [`目标坐标：${report.x},${report.y}`, `耐久摧毁：${report.destroy || 0}`, report.occupy ? '已获得占领权' : '目标未被占领'] };
                 this.showBattleReport();
             }
         }).catch(() => this.log('战报同步失败，请稍后打开战报查看。'));
+        this.syncServerArmy(this.serverCityId);
         this.finishMarch(index);
     }
 
@@ -620,6 +657,10 @@ export default class RokMain extends Component {
 
     update(dt: number) {
         dt = Math.min(0.25, Math.max(0, dt));
+        this.serverStatusTimer += dt;
+        if (this.serverArmyId > 0 && this.serverCityId > 0 && this.serverStatusTimer >= 5) {
+            this.serverStatusTimer = 0; this.syncServerArmy(this.serverCityId);
+        }
         this.ensureDailyReset();
         this.updateBuildJob();
         this.updateTrainJob();
@@ -1018,8 +1059,8 @@ export default class RokMain extends Component {
             this.lab(b, text, 15, UITheme.color.gold);
             this.btn(b, cb);
         };
-        mkStripBtn(-stripW / 2 + 96, '价格排行榜', () => this.openPriceRank());
-        mkStripBtn(stripW / 2 - 96, '价格设置', () => this.openPriceSetting());
+        mkStripBtn(-stripW / 2 + 96, '英雄榜', () => this.openHeroRank());
+        mkStripBtn(stripW / 2 - 96, '设置', () => this.openSettings());
         this.serverStatusLabel = this.lab(this.mk('ServerStatus', this.topShade, 0, 0, 220, 30), '离线演示', 13, UITheme.color.dim);
         // 资源栏透明浮在地图上：头像+VIP+战力+资源图标（整组随顶部安全区定位）
         const topBar = this.mk('TopBar', this.hudRoot, 0, 0, Math.min(vs.width - 24, 1160), 180);
@@ -1416,7 +1457,63 @@ export default class RokMain extends Component {
     }
     openUnion() { this.openModule('alliance'); }
 
-    // ================= 交易行：价格排行榜 / 价格设置 =================
+    // ================= 当前服英雄榜 / 设置 =================
+    openHeroRank() {
+        if (this.rankLoading) return;
+        this.rankLoading = true;
+        const panel = this.openModalPanel('HeroRankPanel', 600, 700);
+        this.lab(this.mk('Title', panel, -70, 290, 340, 44), '当前服英雄榜', 26, '#F5C542');
+        this.addPanelClose(panel, 250, 290);
+        const status = this.lab(this.mk('Status', panel, 0, 235, 520, 30), '读取服务端数据…', 15, '#9FC3D6');
+        this.generalProxy.request(20).then(result => {
+            status.string = result.code === 0 && result.msg ? '' : '当前服数据不可用';
+            if (result.code !== 0 || !result.msg) return;
+            (result.msg.list || []).forEach((entry: HeroRankEntry, i: number) => {
+                const row = this.mk('HeroRank' + i, panel, 0, 180 - i * 42, 520, 36);
+                this.rect(row, i % 2 ? '#152638' : '#1A2230', 235, 6);
+                this.lab(this.mk('Rank', row, -225, 0, 42, 30), '' + entry.rank, 15, '#F5C542');
+                this.lab(this.mk('Name', row, -130, 0, 170, 30), entry.playerName || '匿名玩家', 14, '#FFFFFF');
+                this.lab(this.mk('Hero', row, 35, 0, 130, 30), `武将 ${entry.cfgId} Lv${entry.level}`, 13, '#C4C0A8');
+                this.lab(this.mk('Power', row, 170, 0, 100, 30), `战力 ${entry.power}`, 13, '#86B6B5');
+            });
+        }).catch(() => { status.string = '当前服数据不可用'; })
+          .then(() => { this.rankLoading = false; });
+    }
+
+    private addPanelClose(panel: Node, x = 250, y = 290): void {
+        const close = this.mk('Close', panel, x, y, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28); this.btn(close, () => this.closeModule());
+    }
+
+    private loadSettings(): void {
+        try {
+            const raw = sys.localStorage.getItem('rok_settings_v1');
+            if (raw) this.settings = { ...this.settings, ...JSON.parse(raw) };
+        } catch (e) {}
+    }
+    private saveSettings(): void { try { sys.localStorage.setItem('rok_settings_v1', JSON.stringify(this.settings)); } catch (e) {} }
+    openSettings() {
+        this.loadSettings();
+        const panel = this.openModalPanel('SettingsPanel', 600, 700);
+        this.lab(this.mk('Title', panel, -70, 290, 340, 44), '设置', 26, '#F5C542'); this.addPanelClose(panel);
+        const rows: [string, keyof typeof this.settings][] = [['音乐', 'music'], ['音效', 'sound'], ['震动', 'vibration'], ['剧情自动播放', 'autoDrama']];
+        rows.forEach(([label, key], i) => {
+            const y = 185 - i * 66, row = this.mk('Setting' + i, panel, 0, y, 520, 50);
+            this.rect(row, '#152638', 235, 8);
+            this.lab(this.mk('Label', row, -120, 0, 220, 35), label, 16, '#FFFFFF');
+            const button = this.mk('Value', row, 130, 0, 130, 38);
+            this.rect(button, this.settings[key] ? '#3B6F9C' : '#394650', 245, 8);
+            this.lab(button, this.settings[key] ? '开启' : '关闭', 14);
+            this.btn(button, () => { const value = !Boolean(this.settings[key]); this.settings[key] = value as any; this.saveSettings(); this.openSettings(); });
+        });
+        this.moduleAction('ClearSave', -100, '清理本地演示存档', () => {
+            if (typeof sys.localStorage !== 'undefined') { sys.localStorage.removeItem(this.saveKey); sys.localStorage.removeItem('rok_guide_version_v1'); }
+            this.log('本地演示存档已清理，服务端数据未改动。'); this.closeModule();
+        });
+        this.lab(this.mk('Hint', panel, 0, -230, 520, 30), '设置仅保存在本设备，不影响服务端数据', 14, '#8FB0B8');
+    }
+
+
     /** 价格排行榜：按当前单价从高到低展示六种资源（红涨绿跌，符合国内习惯） */
     openPriceRank() {
         this.closeModule();
@@ -2144,5 +2241,6 @@ export default class RokMain extends Component {
         this.saveGame();
         view.off('canvas-resize', this.layoutHud, this);
         this.node.off(Node.EventType.MOUSE_WHEEL, this.onMouseWheel, this);
+        EventMgr.targetOff(this);
     }
 }

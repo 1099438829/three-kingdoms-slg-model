@@ -43,10 +43,25 @@ export const UITheme = {
     bar: { top: 170, bottom: 96, titleH: 46 },
 };
 
-/** 当前可见尺寸（全屏自适应唯一来源） */
-export function viewSize(): { width: number; height: number } {
-    const s = view.getVisibleSize();
-    return { width: s.width || 720, height: s.height || 1280 };
+export interface SafeInsets { top: number; bottom: number; left: number; right: number; }
+export interface SafeBounds extends SafeInsets { width: number; height: number; }
+
+/** Native safe-area values when available, with conservative phone fallbacks. */
+export function safeInsets(): SafeInsets {
+    const s = viewSize();
+    try {
+        const native = (view as any).getSafeAreaRect && (view as any).getSafeAreaRect();
+        if (native && native.width > 0 && native.height > 0) {
+            return { top: Math.max(0, s.height - (native.y + native.height)), bottom: Math.max(0, native.y),
+                left: Math.max(0, native.x), right: Math.max(0, s.width - (native.x + native.width)) };
+        }
+    } catch (e) {}
+    const narrow = Math.min(s.width, s.height) < 500;
+    return narrow ? { top: 30, bottom: 28, left: 10, right: 10 } : { top: 8, bottom: 8, left: 8, right: 8 };
+}
+export function safeBounds(): SafeBounds {
+    const s = viewSize(), i = safeInsets();
+    return { ...i, width: Math.max(1, s.width - i.left - i.right), height: Math.max(1, s.height - i.top - i.bottom) };
 }
 
 export interface ModalHandle {
@@ -140,12 +155,11 @@ export class UiKit {
 
     // ---------- 布局助手 ----------
     /** 距顶部 y 像素处的纵坐标 */
-    static top(y = 0): number { return viewSize().height / 2 - y; }
-    /** 距底部 y 像素处的纵坐标 */
-    static bottom(y = 0): number { return -viewSize().height / 2 + y; }
-    /** 距左/右边缘 x 像素处的横坐标 */
-    static left(x = 0): number { return -viewSize().width / 2 + x; }
-    static right(x = 0): number { return viewSize().width / 2 - x; }
+    static top(y = 0): number { const i = safeInsets(); return viewSize().height / 2 - i.top - y; }
+    /** 距底部安全区 y 像素处的纵坐标 */
+    static bottom(y = 0): number { const i = safeInsets(); return -viewSize().height / 2 + i.bottom + y; }
+    static left(x = 0): number { const i = safeInsets(); return -viewSize().width / 2 + i.left + x; }
+    static right(x = 0): number { const i = safeInsets(); return viewSize().width / 2 - i.right - x; }
 
     // ---------- 统一弹窗 ----------
     /**
@@ -155,9 +169,10 @@ export class UiKit {
      */
     static modal(parent: Node | null, opts: ModalOptions): ModalHandle {
         const vs = viewSize();
+        const bounds = safeBounds();
         const host = parent || UiKit.canvas();
-        const width = Math.max(240, Math.min(opts.width || 570, vs.width - 24));
-        const height = Math.max(180, Math.min(opts.height || 660, vs.height - 120));
+        const width = Math.max(240, Math.min(opts.width || 570, bounds.width - 8));
+        const height = Math.max(180, Math.min(opts.height || 660, bounds.height - 8));
         const titleH = UITheme.bar.titleH;
 
         const layer = UiKit.node('ModalLayer', host, 0, 0, vs.width, vs.height);
