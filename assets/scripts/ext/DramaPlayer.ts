@@ -18,6 +18,7 @@ import {
 } from 'cc';
 import { NetManager } from '../network/socket/NetManager';
 import GuideFlow, { TutorialStep } from './GuideFlow';
+import CivSelect, { FactionCfg } from './CivSelect';
 
 const { ccclass } = _decorator;
 const L = 33554432; // UI_2D
@@ -41,6 +42,7 @@ interface DramaClientConfig {
     videoSources: { primary: string[]; fallback: string[] };
     intro?: IntroCfg;
     guide: { version: number; pages: GuidePageCfg[] };
+    factions?: FactionCfg[];
     chaptersMeta?: ChapterMetaCfg[];
     chapters: DramaChapterCfg[];
     tutorialSteps?: TutorialStep[];
@@ -115,12 +117,15 @@ export default class DramaPlayer extends Component {
             if (bigScreen) p.setBigScreen(true);
             p.onGuideDone = () => {
                 this.writeFlag(key);
-                // 开场短剧看完 → 接着走聚光引导（对齐 sanguozhi 的 tutorialSteps）
+                // 对齐 sanguozhi runTutorial：开场短剧 → 选阵营 → 聚光引导
                 const steps = p.cfg.tutorialSteps || [];
-                GuideFlow.start(steps, () => {
-                    GuideFlow.markDone(p.cfg.guide.version);
-                    onDone && onDone(false);
-                });
+                const startTutorial = () => {
+                    GuideFlow.start(steps, () => {
+                        GuideFlow.markDone(p.cfg.guide.version);
+                        onDone && onDone(false);
+                    });
+                };
+                CivSelect.show(p.cfg.factions || [], () => startTutorial());
             };
         }).catch(() => onDone && onDone(true));
     }

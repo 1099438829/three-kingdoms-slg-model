@@ -16,6 +16,11 @@
     "subtitle": "「天空裂开的时候，我们才知道自己一直住在别人折叠的纸上。」",
     "enterText": "进入战役战场", "video": "videos/ep01.mp4"
   },
+  "factions": [
+    { "id": "wei", "name": "魏", "full": "大魏", "color": "#4A90D9", "leader": "曹操", "desc": "挟天子以令诸侯，兵力强盛，攻城略地无双。", "bonusText": "攻击 +10% · 攻城 +15%", "troop": "步兵" },
+    { "id": "shu", "name": "蜀", "full": "蜀汉", "color": "#5CD97A", "leader": "刘备", "desc": "仁德之师，名将云集，单兵战力冠绝天下。", "bonusText": "防御 +12% · 生命 +8%", "troop": "骑兵" },
+    { "id": "wu", "name": "吴", "full": "东吴", "color": "#F5A542", "leader": "孙权", "desc": "据江东天险，水战无敌，弓弩与火攻独步。", "bonusText": "弓兵 +15% · 采集 +12%", "troop": "弓兵" }
+  ],
   "guide": {
     "version": 2,
     "pages": [
