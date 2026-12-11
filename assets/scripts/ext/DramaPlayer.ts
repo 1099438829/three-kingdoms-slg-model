@@ -80,6 +80,7 @@ export default class DramaPlayer extends Component {
     private verticalIntro = false;     // 竖屏全屏短剧开场（手机默认）
     private vTopBar: Node = null;      // 竖屏 HUD 顶部容器（标题 + 跳过）
     private vBottomBar: Node = null;   // 竖屏 HUD 底部容器（字幕 + 进入）
+    private progressLabel: Label = null; // 竖屏用文字进度（避免原生 Graphics 每帧重绘崩溃）
 
     // ---------- 播放状态 ----------
     private playing = false;
@@ -181,7 +182,8 @@ export default class DramaPlayer extends Component {
         else this.curChapter = this.cfg.chapters[pageOrChapter] || this.cfg.chapters[0];
 
         this.root = this.mk('DramaRoot', this.node, 0, 0, 720, 1280);
-        this.rect(this.root, '#050810', 248);
+        // 竖屏开场视频在 UI 底层，根节点不能画不透明黑底，否则会把视频挡住
+        if (!(mode === 'guide' && this.verticalIntro)) this.rect(this.root, '#050810', 248);
         this.animateIn(this.root);
         this.buildVideo();
         this.buildHud();
@@ -207,7 +209,7 @@ export default class DramaPlayer extends Component {
         if (this.root && this.root.isValid) this.root.destroy();
         this.root = null; this.videoNode = null; this.progressG = null;
         this.chapterRoot = null; this.rotateHint = null;
-        this.vTopBar = null; this.vBottomBar = null;
+        this.vTopBar = null; this.vBottomBar = null; this.progressLabel = null;
         this.playing = false;
         if (this.mode === 'guide' && fireGuideDone && this.onGuideDone) {
             const cb = this.onGuideDone; this.onGuideDone = null; cb();
@@ -224,7 +226,7 @@ export default class DramaPlayer extends Component {
         this.root.getComponent(UITransform).setContentSize(new Size(w, h));
         const landscape = w > h;
 
-        // 竖屏全屏短剧开场：视频铺满整个屏幕，HUD 浮层叠在上面
+        // 竖屏全屏短剧开场：视频铺满画布，HUD 顶部/底部贴边
         if (this.verticalIntro && this.mode === 'guide') {
             if (this.rotateHint) this.rotateHint.active = false;
             if (this.videoNode && this.videoNode.isValid) {
@@ -341,6 +343,11 @@ export default class DramaPlayer extends Component {
         const dur = this.vp.duration || (this.mode === 'chapter' ? this.curChapter?.duration : 0) || 1;
         const t = this.vp.currentTime || 0;
         this.drawProgress(Math.min(1, t / dur));
+        if (this.progressLabel) {
+            const fmt = (sec: number) =>
+                `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+            this.progressLabel.string = `${fmt(t)} / ${fmt(dur)}`;
+        }
         // 字幕轮播
         if (this.subtitles.length) {
             let idx = 0;
@@ -510,10 +517,12 @@ export default class DramaPlayer extends Component {
 
     private buildVideo(): void {
         this.videoNode = this.mk('Video', this.root, 0, 0, 700, 394);
-        this.rect(this.videoNode, '#000000', 255);
+        const vert = this.verticalIntro && this.mode === 'guide';
+        if (!vert) this.rect(this.videoNode, '#000000', 255);
         this.vp = this.videoNode.addComponent(VideoPlayer);
         this.vp.resourceType = VideoPlayer.ResourceType.REMOTE;
-        this.vp.stayOnBottom = false;
+        // 竖屏全屏：视频沉到 UI 底层，标题/跳过/字幕/按钮浮在视频上方
+        this.vp.stayOnBottom = vert;
         this.vp.node.on(VideoPlayer.EventType.PLAYING, () => { this.playing = true; this.setStatus('播放中'); }, this);
         this.vp.node.on(VideoPlayer.EventType.PAUSED, () => { this.playing = false; }, this);
         this.vp.node.on(VideoPlayer.EventType.COMPLETED, this.onCompleted, this);
@@ -578,7 +587,7 @@ export default class DramaPlayer extends Component {
             `${intro?.label || 'PROLOGUE'}  ${intro?.title || ''}`, 18, '#F5C542');
         this.mkBtn(top, 'VSkip', (w - 32) / 2 - 70, 0, 120, 44, '跳过 ›', () => this.skipGuide());
 
-        // 底部：字幕背景 / 字幕 / 提示 / 进度 / 主按钮
+        // 底部：字幕 / 提示 / 文字进度 / 主按钮
         const bottom = this.mk('VBottom', hud, 0, 0, w - 32, 300);
         this.vBottomBar = bottom;
         this.rect(this.mk('VSubBg', bottom, 0, 46, Math.max(200, w - 64), 52), '#0A141C', 205, 10);
@@ -587,7 +596,10 @@ export default class DramaPlayer extends Component {
             intro?.subtitle || '', 15, '#EAF6F6');
         this.statusLabel = this.lab(
             this.mk('VStatus', bottom, 0, 4, Math.max(200, w - 64), 28), '', 13, '#9FC3D6');
-        this.progressG = this.mk('VProgress', bottom, 0, -30, Math.max(200, w - 64), 8).addComponent(Graphics);
+        // 文字进度替代 Graphics 进度条：原生平台每帧 clear/fill 会触发 UIModelProxy 断言崩溃
+        this.progressLabel = this.lab(
+            this.mk('VProgressText', bottom, 0, -30, Math.max(200, w - 64), 24),
+            '00:00 / 00:00', 12, '#7FDBFF');
         this.mkBtn(bottom, 'VEnter', 0, -84, Math.min(360, w - 80), 56,
             intro?.enterText || '进入战役战场', () => this.close(true));
 
@@ -595,7 +607,7 @@ export default class DramaPlayer extends Component {
         this.syncGuideText();
     }
 
-    /** 竖屏 HUD 顶部/底部贴边（含刘海/安全区），随屏幕尺寸变化重排 */
+    /** 竖屏 HUD 顶部/底部贴边（含刘海/安全区） */
     private layoutVerticalHud(w: number, h: number): void {
         const topInset = Math.max(50, Math.min(110, h * 0.06));
         const bottomInset = Math.max(46, Math.min(96, h * 0.05));
