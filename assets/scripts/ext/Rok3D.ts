@@ -13,6 +13,24 @@ const { ccclass } = _decorator;
 
 const L3D = Layers.Enum.UI_3D; // 3D 层（现有 2D 相机 visibility 已含此层）
 
+// 已导入的 polyfork 三国低模资源。外部 CC0 包未找到同等三国题材资产，统一沿用这一套写实低模。
+const MODEL_MAP: Record<string, string> = {
+    castle: 'governor-s-audience-hall-a4d777',
+    wall: 'city-wall-run-1f4c31',
+    tower: 'wall-corner-tower-524c61',
+    npc: 'spear-soldier-dcfb4b',
+    tree: 'village-elm-310fe2',
+    bamboo: 'bamboo-grove-clump-7c747d',
+    field: 'terraced-rice-paddy-tile-abc89a',
+    watchtower: 'wall-watchtower-721547',
+    siege: 'army-supply-cart-8cc498',
+    shrine: 'ancestral-shrine-de7ed2',
+    bridge: 'packed-earth-street-tile-dc6251',
+    grass: 'stone-flagged-courtyard-tile-529c20',
+    pavilion: 'timber-tower-house-494243',
+};
+const MODEL_ROOT = 'models/three_kingdoms/';
+
 @ccclass('Rok3D')
 export default class Rok3D extends Component {
     camNode: Node = null; cam: Camera = null;
@@ -20,6 +38,10 @@ export default class Rok3D extends Component {
     worldW = 24000; worldH = 24000;
     matCache: Record<string, Material> = {};
     meshes: Record<string, Mesh> = {};
+    prefabCache: Record<string, Prefab> = {};
+    prefabLoading: Record<string, boolean> = {};
+    private lastCullCenter = new Vec3();
+    private cullRadius = 0;
 
     /** 初始化：优先复用场景已有的 3D 层（Wait3D 根 / WaitCam 相机），否则新建 */
     init(worldW: number, worldH: number, canvasW = 720, canvasH = 1280) {
@@ -71,9 +93,69 @@ export default class Rok3D extends Component {
         // 3D 根反向缩放（保持模型世界尺寸稳定）
         this.root3d.setScale(new Vec3(1, 1, 1));
         this.root3d.setPosition(new Vec3(0, 0, 0));
+        this.lastCullCenter.set(camPosX, 0, lookZ);
+        this.cullRadius = Math.max(canvasW, canvasH) / Math.max(zoom * 2, 0.01) * 1.35;
+        this.updateVisibility();
     }
 
-    /** 材质缓存（unlit 纯色，无需灯光） */
+    /**
+     * GLB 异步替换 primitive 占位模型。占位模型先显示，资源加载完成后原子替换，
+     * 因此慢设备或资源缺失不会阻塞地图启动。
+     */
+    private loadPrefabInto(kind: string, holder: Node, scale: number, faction = 'blue'): void {
+        const assetName = MODEL_MAP[kind];
+        if (!assetName || !holder || !holder.isValid) return;
+        const path = MODEL_ROOT + assetName;
+        const apply = (prefab: Prefab) => {
+            if (!holder || !holder.isValid || !prefab) return;
+            // 保留 holder 的世界坐标，替换其 primitive 子节点。
+            holder.children.slice().forEach(child => child.destroy());
+            const model = instantiate(prefab);
+            model.name = 'GLB_' + assetName;
+            model.layer = L3D;
+            model.parent = holder;
+            model.setScale(new Vec3(scale, scale, scale));
+            // polyfork 资源以 XZ 地面为基准；军队朝向由外层行军节点控制。
+            if (faction === 'red') model.setScale(new Vec3(-scale, scale, scale));
+        };
+        const cached = this.prefabCache[path];
+        if (cached) { apply(cached); return; }
+        if (this.prefabLoading[path]) return;
+        this.prefabLoading[path] = true;
+        resources.load(path, Prefab, (err, prefab) => {
+            this.prefabLoading[path] = false;
+            if (err || !prefab) {
+                console.warn('[Rok3D] GLB load failed, keep primitive fallback:', path, err);
+                return;
+            }
+            this.prefabCache[path] = prefab;
+            apply(prefab);
+        });
+    }
+
+    /** 只停用远离当前正交相机的模型，避免地图装饰持续参与渲染。 */
+    updateVisibility(): void {
+        if (!this.root3d || !this.cullRadius) return;
+        const r2 = this.cullRadius * this.cullRadius;
+        for (const n of this.root3d.children) {
+            if (!n.isValid || n === this.camNode) continue;
+            const p = n.position;
+            n.active = (p.x - this.lastCullCenter.x) ** 2 + (p.z - this.lastCullCenter.z) ** 2 <= r2;
+        }
+    }
+
+    /** 更新运行中模型的位置并触发轻量视野裁剪。 */
+    setWorldPosition(node: Node, x: number, z: number): void {
+        if (!node || !node.isValid) return;
+        node.setPosition(new Vec3(x, node.position.y, z));
+        this.updateVisibility();
+    }
+
+    /** 统一资源管线的占位模型入口。 */
+    private tryReplaceWithPrefab(kind: string, parent: Node, scale: number, faction: string): void {
+        this.loadPrefabInto(kind, parent, scale, faction);
+    }
+
     mat(hex: string): Material {
         if (this.matCache[hex]) return this.matCache[hex];
         const m = new Material();
@@ -104,7 +186,7 @@ export default class Rok3D extends Component {
         else if (kind === 'cylinder') geo = primitives.cylinder(w / 2, w / 2, h);
         else if (kind === 'sphere') geo = primitives.sphere(w / 2);
         else if (kind === 'cone') geo = primitives.cone(w / 2, h);
-        else geo = primitives.plane({ width: w, length: d });
+        else geo = primitives.plane({ width: w, length: d, widthSegments: 1, lengthSegments: 1 });
         const mr = n.addComponent(ModelComponent);
         mr.mesh = this.mesh(kind + '_' + w + '_' + h + '_' + d + '_' + hex, geo);
         mr.material = this.mat(hex);
@@ -241,10 +323,11 @@ export default class Rok3D extends Component {
                 break;
             }
         }
+        this.tryReplaceWithPrefab(kind, parent, scale, faction);
         return parent;
     }
 
-    /** 便捷：按 polyfork id 放置（primitive 替身，后续 GLB 加载后替换） */
+    /** 便捷：按 polyfork id 放置（GLB 优先，primitive 作为回退） */
     placeById(polyId: string, mapX: number, mapY: number, scale = 1) {
         const kind = this.kindOf(polyId);
         this.placeModel(kind, mapX, mapY, scale);
@@ -265,6 +348,7 @@ export default class Rok3D extends Component {
         // 开源 GLB（army-supply-cart-8cc498）已下载并生成 meta 供编辑器导入；
         // 待 GLB 在运行时渲染验证通过后再切回 resources.load 路径。
         this.placeCartPrim(holder, 1.5);
+        this.loadPrefabInto('siege', holder, scale * 1.5);
         return holder;
     }
 

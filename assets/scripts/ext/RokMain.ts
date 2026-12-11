@@ -11,6 +11,7 @@ import Rok3D from './Rok3D';
 import DramaPlayer from './DramaPlayer';
 import LoadingView from './LoadingView';
 import { UiKit, UITheme, viewSize } from './UiKit';
+import { ExtArmyProxy, ArmyCommand, ServerArmy, armyErrorMessage } from './ExtArmyProxy';
 const { ccclass } = _decorator;
 
 const L = 33554432; // UI_2D
@@ -20,7 +21,7 @@ const MAP_TOP = 0;      // 地图上移到最顶，铺满全屏（顶栏透明�
 const TOP_STRIP_H = 88; // 最顶部黑条高度（放价格排行榜/价格设置按钮）
 
 interface MapObj { id: string; kind: string; node: Node; x: number; y: number; level: number; amount: number; data?: any; }
-interface March { id: number; unit: Node; line: Graphics; from: Vec2; to: Vec2; t: number; dur: number; target: MapObj | null; action: string; returning: boolean; troops: number; gathered: number; loadCap: number; gatherRate: number; gathering: boolean; prog: Node | null; cart: Node | null; }
+interface March { id: number; unit: Node; line: Graphics; from: Vec2; to: Vec2; t: number; dur: number; target: MapObj | null; action: string; returning: boolean; troops: number; gathered: number; loadCap: number; gatherRate: number; gathering: boolean; prog: Node | null; cart: Node | null; server?: boolean; serverArmyId?: number; }
 interface BuildJob { kind: string; name: string; targetLevel: number; endAt: number; }
 interface TrainJob { count: number; endAt: number; }
 // ROK 1:1 采集：每兵负载（攻城车>步兵>弓兵>骑兵），与兵种等级无关的基础排序
@@ -135,6 +136,15 @@ export default class RokMain extends Component {
     saveKey = 'sanguozhi_rok_save_v1';
     spriteCache: Record<string, SpriteFrame> = {};
     rok3d: Rok3D = null;
+    /** 设置为服务端队伍 id 后，出征和攻城由 Go 服务端权威处理。0 保留离线演示。 */
+    serverArmyId = 0;
+    serverArmy: ServerArmy | null = null;
+    private armyProxy = ExtArmyProxy.getInstance();
+    private serverSyncPending = false;
+    public enableServerArmy(armyId: number, cityId?: number): void {
+        this.serverArmyId = Math.max(0, Math.floor(armyId || 0));
+        if (cityId) this.syncServerArmy(cityId);
+    }
     chatLines: string[] = [];
     troopLabel: Label = null;
 
@@ -160,6 +170,11 @@ export default class RokMain extends Component {
             this.buildHUD();
             this.loadGame();
             this.ensureDailyReset();
+            // 登录/建角流程可在创建后写入 window.__SERVER_ARMY_ID__ 与 __SERVER_CITY_ID__。
+            // 未提供时维持离线演示，避免预览环境因未登录而弹出网络错误。
+            const serverArmyId = Number((window as any).__SERVER_ARMY_ID__ || 0);
+            const serverCityId = Number((window as any).__SERVER_CITY_ID__ || 0);
+            if (serverArmyId > 0) this.enableServerArmy(serverArmyId, serverCityId);
             this.startChat();
             LoadingView.setProgress(0.82);
             this.schedule(this.production, 5);
@@ -476,8 +491,83 @@ export default class RokMain extends Component {
     }
     hideSel() { if (this.selPanel) this.selPanel.active = false; this.selTarget = null; }
 
+    /** 配置服务端队伍并同步一次最新状态。登录流程可在进入角色后调用。 */
+    syncServerArmy(cityId: number): void {
+        if (this.serverSyncPending || !cityId) return;
+        this.serverSyncPending = true;
+        this.armyProxy.list(cityId).then(result => {
+            if (result.code !== 0 || !result.msg) {
+                this.log(armyErrorMessage(result.code));
+                return;
+            }
+            const armies = result.msg.armys || [];
+            const army = armies.find(a => a.id === this.serverArmyId) || armies[0];
+            if (army) {
+                this.serverArmy = army;
+                this.serverArmyId = army.id;
+                this.log(`已同步第${army.order}队，兵力 ${army.soldiers.reduce((a, b) => a + b, 0)}`);
+            }
+        }).catch(() => this.log('出征服务暂不可用，当前仍可使用离线演示。'))
+          .then(() => { this.serverSyncPending = false; }, () => { this.serverSyncPending = false; });
+    }
+
+    /** 在服务端返回成功后创建纯表现行军，不参与任何本地战斗结算。 */
+    private createServerMarch(army: ServerArmy, action: string, target: MapObj): void {
+        const from = v2(army.from_x, army.from_y), to = v2(army.to_x, army.to_y);
+        const unit = this.mk('ServerMarch' + army.id, this.mapView, from.x, from.y, 2000, 2000);
+        const ug = unit.addComponent(Graphics);
+        ug.fillColor = new Color().fromHEX('#4A6FA5');
+        for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { ug.circle((c - 1) * 300, (r - 1) * 300 - 260, 130); ug.fill(); }
+        ug.fillColor = new Color().fromHEX('#C9A64A'); ug.rect(-40, 0, 80, 640); ug.fill();
+        ug.fillColor = new Color().fromHEX('#B44738'); ug.moveTo(40, 640); ug.lineTo(500, 500); ug.lineTo(40, 360); ug.close(); ug.fill();
+        const line = this.mk('ServerLine' + army.id, this.mapView, 0, 0, 10, 10).addComponent(Graphics);
+        const now = Math.floor(Date.now() / 1000);
+        const dur = Math.max(1.5, army.end - army.start);
+        const elapsed = Math.max(0, now - army.start);
+        const m: March = { id: this.marchSeq++, unit, line, from, to, t: Math.min(1, elapsed / dur), dur, target, action, returning: army.cmd === ArmyCommand.back, troops: army.soldiers.reduce((a, b) => a + b, 0), gathered: 0, loadCap: 0, gatherRate: 0, gathering: false, prog: null, cart: null, server: true, serverArmyId: army.id };
+        this.marches.push(m);
+        this.lab(this.mk('ServerAct' + m.id, unit, 0, 330, 600, 56), action === 'attack' ? '攻城行军' : '服务端行军', 30, '#FFFFFF');
+        this.hideSel();
+        this.refreshQueue();
+    }
+
+    private dispatchServerMarch(target: MapObj, action: string): void {
+        if (!this.serverArmyId || this.serverSyncPending) return;
+        const cmd = action === 'attack' ? ArmyCommand.attack : ArmyCommand.defend;
+        this.serverSyncPending = true;
+        this.armyProxy.assign(this.serverArmyId, cmd, Math.round(target.x), Math.round(target.y)).then(result => {
+            if (result.code !== 0 || !result.msg || !result.msg.army) {
+                this.log(armyErrorMessage(result.code));
+                return;
+            }
+            this.serverArmy = result.msg.army;
+            this.createServerMarch(result.msg.army, action, target);
+            this.log(`服务端已受理${action === 'attack' ? '攻城' : '驻守'}，预计 ${this.formatDuration(Math.max(0, result.msg.army.end - Math.floor(Date.now() / 1000)))} 到达`);
+        }).catch(() => this.log('服务器连接失败，未发起出征。'))
+          .then(() => { this.serverSyncPending = false; }, () => { this.serverSyncPending = false; });
+    }
+
+    private syncServerAfterArrival(m: March, index: number): void {
+        this.armyProxy.reports().then(result => {
+            const report = result.msg && result.msg.list && result.msg.list[0];
+            if (result.code === 0 && report) {
+                this.log(`战报已生成：${report.result === 2 ? '战斗胜利' : '战斗失败'}（${report.x},${report.y}）`);
+                this.lastBattle = { title: report.result === 2 ? '攻城胜利' : '攻城结果', win: report.result === 2, lines: [`目标坐标：${report.x},${report.y}`, `耐久摧毁：${report.destroy || 0}`, report.occupy ? '已获得占领权' : '目标未被占领'] };
+                this.showBattleReport();
+            }
+        }).catch(() => this.log('战报同步失败，请稍后打开战报查看。'));
+        this.finishMarch(index);
+    }
+
     // ================= 行军 =================
     sendMarch(target: MapObj, action: string) {
+        if (this.serverArmyId > 0) {
+            if (action === 'gather') { this.log('服务端队伍暂不支持本地采集目标，请选择城池或据点。'); return; }
+            if (this.marches.some(m => m.server && m.serverArmyId === this.serverArmyId)) { this.log('该队伍正在行军。'); return; }
+            this.dispatchServerMarch(target, action);
+            return;
+        }
+
         if (target.data?.captured) { this.log('目标已在我方控制下，无需重复出征。'); return; }
         if (this.marches.length >= 5) { this.log('行军队列已满，请等待部队返回。'); return; }
         if (this.troops < 100) { this.log('兵力不足，请先征兵。'); return; }
@@ -565,7 +655,9 @@ export default class RokMain extends Component {
                 m.line.close(); m.line.fill();
             }
             if (m.t >= 1) {
-                if (!m.returning) { this.arrive(m); }
+                if (m.server) {
+                    this.syncServerAfterArrival(m, i);
+                } else if (!m.returning) { this.arrive(m); }
                 else { this.finishMarch(i); }
             }
         }
@@ -928,6 +1020,7 @@ export default class RokMain extends Component {
         };
         mkStripBtn(-stripW / 2 + 96, '价格排行榜', () => this.openPriceRank());
         mkStripBtn(stripW / 2 - 96, '价格设置', () => this.openPriceSetting());
+        this.serverStatusLabel = this.lab(this.mk('ServerStatus', this.topShade, 0, 0, 220, 30), '离线演示', 13, UITheme.color.dim);
         // 资源栏透明浮在地图上：头像+VIP+战力+资源图标（整组随顶部安全区定位）
         const topBar = this.mk('TopBar', this.hudRoot, 0, 0, Math.min(vs.width - 24, 1160), 180);
         const avX = -topBar.getComponent(UITransform).width / 2 + 60; // 头像贴左
@@ -967,6 +1060,7 @@ export default class RokMain extends Component {
             ['btn_activity', '活动', () => this.openModule('activity')],
             ['btn_alliance', '联盟', () => this.openModule('alliance')],
             ['btn_task', '任务', () => this.openModule('task')],
+            ['btn_task', '战报', () => this.openServerReports()],
             ['btn_task', '短剧', () => this.openStorylet()],
         ];
         const sideX = UiKit.right(58); // 右侧竖排按钮贴右边缘
@@ -1034,8 +1128,22 @@ export default class RokMain extends Component {
         this.scheduleOnce(() => this.layoutHud(), 0);
         view.on('canvas-resize', this.layoutHud, this);
         this.updateRes();
+        this.updateServerStatus();
+    }
+    private updateServerStatus(): void {
+        if (!this.serverStatusLabel || !this.serverStatusLabel.isValid) return;
+        if (this.serverArmyId <= 0) {
+            this.serverStatusLabel.string = '离线演示';
+            this.serverStatusLabel.color = new Color().fromHEX(UITheme.color.dim);
+            return;
+        }
+        const active = this.marches.some(m => m.server && m.serverArmyId === this.serverArmyId);
+        this.serverStatusLabel.string = active ? '在线 · 行军中' : '在线 · 服务端结算';
+        this.serverStatusLabel.color = new Color().fromHEX(active ? UITheme.color.gold : UITheme.color.green);
     }
     topBar: Node = null; botBar: Node = null; menuBar: Node = null; topShade: Node = null;
+    serverStatusLabel: Label = null;
+    private serverStatusTimer = 0;
     layoutHud() {
         if (!this.topBar || !this.botBar || !this.menuBar) return;
         const size = this.viewSize();
@@ -1566,6 +1674,30 @@ export default class RokMain extends Component {
     }
 
     // ================= 战斗报告（万国觉醒风格结算浮层） =================
+    openServerReports() {
+        if (this.serverArmyId <= 0) { this.log('当前为离线演示，暂无服务端战报。'); return; }
+        this.armyProxy.reports().then(result => {
+            if (result.code !== 0 || !result.msg) { this.log(armyErrorMessage(result.code)); return; }
+            const panel = this.openModalPanel('ServerReports', 600, 700);
+            this.lab(this.mk('Title', panel, -100, 295, 360, 42), '战报', 26, UITheme.color.gold);
+            const list = result.msg.list || [];
+            if (!list.length) {
+                this.lab(this.mk('Empty', panel, 0, 160, 500, 40), '暂无战报', 18, UITheme.color.sub);
+                return;
+            }
+            list.slice(0, 5).forEach((report: any, i: number) => {
+                const win = Number(report.result) === 2;
+                const title = win ? '胜利' : Number(report.result) === 1 ? '平局' : '失败';
+                const text = `${title} · 坐标(${report.x},${report.y}) · 摧毁 ${report.destroy || 0} 耐久${report.occupy ? ' · 已占领' : ''}`;
+                this.moduleAction('Report' + i, 210 - i * 72, text, () => {
+                    this.lastBattle = { title: '服务端战报', win, lines: [text, `战报编号：${report.id}`, '战斗结果由服务器结算'] };
+                    this.showBattleReport();
+                });
+            });
+            this.armyProxy.markReportRead();
+        }).catch(() => this.log('战报服务暂不可用。'));
+    }
+
     showBattleReport() {
         if (!this.lastBattle) return;
         const b = this.lastBattle;
@@ -1964,6 +2096,7 @@ export default class RokMain extends Component {
     }
     refreshQueue() {
         if (!this.queueNode) return;
+        this.updateServerStatus();
         this.queueNode.removeAllChildren();
         this.rect(this.queueNode, UITheme.color.panelAlt, 180, 8);
         const w = this.queueNode.getComponent(UITransform).width;
