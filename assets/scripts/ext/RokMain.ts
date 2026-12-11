@@ -395,11 +395,45 @@ export default class RokMain extends Component {
         return o;
     }
 
+    // 相机可视半径（世界单位）——地图必须始终完全盖住屏幕，否则边缘露出相机底色（黑边）。
+    // Bg 覆盖 mapView 局部 [0,WORLD]；世界点 wx 落在屏幕节点坐标 (wx - camPos.x) * zoom，
+    // 屏幕中心显示 camPos。camPos 距地图任一边的可视半径不得小于半屏，否则该边露出黑边。
+    private camHalfView(): { hw: number; hh: number; minX: number; maxX: number; minY: number; maxY: number } {
+        const size = this.viewSize();
+        const hw = size.width / 2 / this.zoom;
+        const hh = size.height / 2 / this.zoom;
+        return {
+            hw, hh,
+            minX: hw, maxX: WORLD_W - hw,
+            minY: hh, maxY: WORLD_H - hh,
+        };
+    }
+    /** 统一边界钳制：任何修改 camPos / zoom 的地方都必须调用，保证地图边缘永不进入屏幕。 */
+    clampCam() {
+        const size = this.viewSize();
+        // 缩放下限：地图尺寸至少要铺满屏幕，否则无论怎么钳制都会露边。
+        // WORLD * zoom >= screen  ⇒  zoom >= screen / WORLD
+        const minZoom = Math.max(size.width / WORLD_W, size.height / WORLD_H);
+        if (this.zoom < minZoom) this.zoom = minZoom;
+        const b = this.camHalfView();
+        // 若屏幕比整张地图还大，则锁死在地图中心（此时无法避免露边，只能居中）
+        this.camPos.x = b.minX <= b.maxX ? Math.max(b.minX, Math.min(b.maxX, this.camPos.x)) : WORLD_W / 2;
+        this.camPos.y = b.minY <= b.maxY ? Math.max(b.minY, Math.min(b.maxY, this.camPos.y)) : WORLD_H / 2;
+    }
+
     // 相机
     applyCam() {
         const size = this.viewSize();
-        // 地图整体下移 MAP_TOP，给顶部吸顶资源栏让位
-        this.mapView.setPosition(v3(size.width / 2 - this.camPos.x * this.zoom, size.height / 2 - MAP_TOP - this.camPos.y * this.zoom, 0));
+        this.clampCam();
+        // 地图节点定位必须与 screenToWorld / 拖拽 / 小地图使用同一套语义：
+        // Bg 覆盖 mapView 局部 [0,WORLD]，故世界点 wx 相对 mapView 锚点的偏移就是 wx。
+        // 屏幕节点坐标 = mapView.position + wx*zoom；让世界点 camPos 落在屏幕中心(0,0)
+        // ⇒ mapView.position = -camPos*zoom（再下移 MAP_TOP 给顶部吸顶资源栏让位）。
+        // 原写法 size.width/2 - camPos*zoom 会让可视世界整体偏移一整屏宽，拖到边界即露黑边。
+        this.mapView.setPosition(v3(
+            -this.camPos.x * this.zoom,
+            -this.camPos.y * this.zoom - MAP_TOP,
+            0));
         this.mapView.setScale(v3(this.zoom, this.zoom, 1));
         // 同步 3D 相机（拖动/缩放跟随，含顶部让位偏移）
         if (this.rok3d) this.rok3d.syncCam(this.camPos.x, this.camPos.y, this.zoom, size.width, size.height, MAP_TOP);
@@ -412,11 +446,7 @@ export default class RokMain extends Component {
         const dx = p.x - this.dragStart.x, dy = p.y - this.dragStart.y;
         if (Math.abs(dx) + Math.abs(dy) > 8) this.moved = true;
         this.camPos = v2(this.dragCam.x - dx / this.zoom, this.dragCam.y - dy / this.zoom);
-        const size = this.viewSize();
-        const hw = size.width / 2 / this.zoom, hh = size.height / 2 / this.zoom;
-        this.camPos.x = Math.max(hw, Math.min(WORLD_W - hw, this.camPos.x));
-        this.camPos.y = Math.max(hh, Math.min(WORLD_H - hh, this.camPos.y));
-        this.applyCam();
+        this.applyCam(); // 内部统一 clamp，地图边缘不会进入屏幕
     }
     onTouchEnd(e: EventTouch) {
         if (!this.moved && !this.inCity) {
@@ -441,11 +471,7 @@ export default class RokMain extends Component {
         const next = Math.max(0.075, Math.min(0.24, this.zoom * (e.getScrollY() > 0 ? 1.12 : 0.89)));
         if (Math.abs(next - this.zoom) < 0.0001) return;
         this.zoom = next;
-        const size = this.viewSize();
-        const hw = size.width / 2 / this.zoom, hh = size.height / 2 / this.zoom;
-        this.camPos.x = Math.max(hw, Math.min(WORLD_W - hw, this.camPos.x));
-        this.camPos.y = Math.max(hh, Math.min(WORLD_H - hh, this.camPos.y));
-        this.applyCam();
+        this.applyCam(); // 内部统一 clamp，地图边缘不会进入屏幕
     }
 
     // ================= 选择面板 =================
@@ -1134,7 +1160,7 @@ export default class RokMain extends Component {
             const nx = Math.max(0, Math.min(1, (p.x - box.x) / box.width));
             const ny = Math.max(0, Math.min(1, (p.y - box.y) / box.height));
             this.camPos = v2(nx * WORLD_W, ny * WORLD_H);
-            this.applyCam();
+            this.applyCam(); // 内部统一 clamp，点小地图四角也不会露出黑边
         }, this);
         const sw = this.mk('Switch', botBar, UiKit.right(82), -40, 130, 44);
         this.spr(sw, 'btn_switch', 130, 44);
