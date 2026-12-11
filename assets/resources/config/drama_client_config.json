@@ -1,64 +1,69 @@
 {
-  "title": "维度觉醒 · 短剧/引导客户端配置",
+  "title": "维度觉醒 · 引导短剧 / 三国剧场（参考 sanguozhi 引导数据）",
+  "videoBase": "videos/",
+  "posterBase": "posters/",
   "videoSources": {
-    "note": "视为公开课 CC0 / 公共演示素材，仅用于原型演示；上线可替换为自有短剧 CDN。均已实测支持字节区间(206)。",
     "primary": [
-      "https://media.w3.org/2010/05/sintel/trailer.mp4",
-      "https://vjs.zencdn.net/v/oceans.mp4",
-      "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4",
-      "https://test-videos.co.uk/vids/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4",
-      "https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4",
-      "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_2MB.mp4",
-      "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-      "https://media.w3.org/2010/05/bunny/movie.mp4"
+      "videos/ep01.mp4", "videos/ep02.mp4", "videos/ep03.mp4", "videos/ep04.mp4"
     ],
     "fallback": [
-      "https://cdn.jsdelivr.net/gh/mdn/interactive-examples@main/live-examples/media/cc0-videos/flower.mp4",
-      "https://media.w3.org/2010/05/bunny/trailer.mp4",
+      "https://media.w3.org/2010/05/sintel/trailer.mp4",
       "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4"
     ]
   },
+  "intro": {
+    "ep": 1, "label": "PROLOGUE", "title": "序章 · 黄巾之乱",
+    "subtitle": "「天空裂开的时候，我们才知道自己一直住在别人折叠的纸上。」",
+    "enterText": "进入战役战场", "video": "videos/ep01.mp4"
+  },
   "guide": {
-    "version": 1,
+    "version": 2,
     "pages": [
-      {
-        "id": 1,
-        "title": "裂隙之中，醒来",
-        "video": "https://media.w3.org/2010/05/sintel/trailer.mp4",
-        "subtitle": "七十二次呼吸之后，世界将坍缩成一道缝。",
-        "hint": "点击「继续」观看下一段记忆"
-      },
-      {
-        "id": 2,
-        "title": "扶起观测塔",
-        "video": "https://vjs.zencdn.net/v/oceans.mp4",
-        "subtitle": "塔还歪着。把它扶起来，我才能看清外面。",
-        "hint": "回到主城，升级你的第一座建筑"
-      },
-      {
-        "id": 3,
-        "title": "第一支军队",
-        "video": "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4",
-        "subtitle": "资源点可以采集，野蛮人可以击败。",
-        "hint": "点击地图上的资源点开始采集"
-      },
-      {
-        "id": 4,
-        "title": "降维 · 出击",
-        "video": "https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4",
-        "subtitle": "把三维的敌人，压进二维的沙盘。",
-        "hint": "出征兵种互相克制，善用它"
-      }
+      { "id": 1, "title": "序章 · 黄巾之乱", "video": "videos/ep01.mp4",
+        "subtitle": "「天空裂开的时候，我们才知道自己一直住在别人折叠的纸上。」",
+        "hint": "点击「进入战役战场」开始争霸" }
     ]
   },
+  "chaptersMeta": [
+    { "id": 1, "name": "第一章 · 黄巾之乱", "desc": "天下大乱，群雄并起" },
+    { "id": 2, "name": "第二章 · 讨伐董卓", "desc": "关东联军，共讨国贼" },
+    { "id": 3, "name": "第三章 · 群雄逐鹿", "desc": "官渡鏖战，三分天下" },
+    { "id": 4, "name": "第四章 · 赤壁烽火", "desc": "火烧赤壁，鼎足而立" }
+  ],
   "chapters": [
-    {"dramaId": 1, "title": "序章·裂隙苏醒", "video": "https://media.w3.org/2010/05/sintel/trailer.mp4", "duration": 52, "lines": ["零：你终于醒了。", "旁白：裂隙在收缩，我们只剩七十二次呼吸。"]},
-    {"dramaId": 2, "title": "第一章·诸国降维", "video": "https://vjs.zencdn.net/v/oceans.mp4", "duration": 46, "lines": ["零：看见那道缝了吗？它不该在那儿。"]},
-    {"dramaId": 3, "title": "第二章·光锥之内", "video": "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4", "duration": 10, "lines": ["铁砧：塔已重建，维度光束稳定。"]},
-    {"dramaId": 4, "title": "第三章·黑曜高地", "video": "https://test-videos.co.uk/vids/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4", "duration": 10, "lines": ["织网者：斥候在裂隙边缘停住了。"]},
-    {"dramaId": 5, "title": "第四章·深海回响", "video": "https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4", "duration": 10, "lines": ["缝合者：缝里挤出来的东西，怕的不是人数。"]},
-    {"dramaId": 6, "title": "第五章·千古一帝", "video": "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_2MB.mp4", "duration": 10, "lines": ["旁白：千古一帝，降维而来。"]},
-    {"dramaId": 7, "title": "第六章·维度裂隙", "video": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4", "duration": 5, "lines": ["零：进去。别带太多人。"]},
-    {"dramaId": 8, "title": "终章·奇点归零", "video": "https://media.w3.org/2010/05/bunny/movie.mp4", "duration": 33, "lines": ["零：七十二次呼吸，用完之前，结束它。"]}
+    { "dramaId": 1,  "chapter": 1, "title": "黄巾起义", "video": "videos/ep01.mp4", "duration": 26, "lines": ["苍天已死，黄天当立。", "黄巾揭竿，汉室倾颓。"] },
+    { "dramaId": 2,  "chapter": 1, "title": "桃园结义", "video": "videos/ep02.mp4", "duration": 26, "lines": ["不求同年同月生，但求同年同月死。"] },
+    { "dramaId": 3,  "chapter": 1, "title": "讨伐董卓", "video": "videos/ep03.mp4", "duration": 26, "lines": ["关东联军，共讨国贼。"] },
+    { "dramaId": 4,  "chapter": 1, "title": "虎牢关",   "video": "videos/ep04.mp4", "duration": 26, "lines": ["三英战吕布，名震天下。"] },
+    { "dramaId": 5,  "chapter": 1, "title": "迁都长安", "video": "videos/ep05.mp4", "duration": 26, "lines": ["焚洛阳，迁长安。"] },
+    { "dramaId": 6,  "chapter": 1, "title": "联盟裂痕", "video": "videos/ep06.mp4", "duration": 26, "lines": ["联军各怀异心，分崩离析。"] },
+    { "dramaId": 7,  "chapter": 2, "title": "兖州之争", "video": "videos/ep07.mp4", "duration": 26, "lines": ["曹操据兖州，收青州兵。"] },
+    { "dramaId": 8,  "chapter": 2, "title": "徐州易主", "video": "videos/ep08.mp4", "duration": 26, "lines": ["陶谦让徐州，刘备领牧。"] },
+    { "dramaId": 9,  "chapter": 2, "title": "衣带诏",   "video": "videos/ep09.mp4", "duration": 26, "lines": ["衣带密诏，诛曹兴汉。"] },
+    { "dramaId": 10, "chapter": 2, "title": "官渡之战", "video": "videos/ep10.mp4", "duration": 26, "lines": ["以少胜多，决战官渡。"] },
+    { "dramaId": 11, "chapter": 2, "title": "乌巢烧粮", "video": "videos/ep11.mp4", "duration": 26, "lines": ["奇袭乌巢，焚其粮草。"] },
+    { "dramaId": 12, "chapter": 2, "title": "北方一统", "video": "videos/ep12.mp4", "duration": 26, "lines": ["袁氏覆灭，北方归一。"] },
+    { "dramaId": 13, "chapter": 3, "title": "三顾茅庐", "video": "videos/ep13.mp4", "duration": 26, "lines": ["三顾茅庐，隆中一对。"] },
+    { "dramaId": 14, "chapter": 3, "title": "长坂坡",   "video": "videos/ep14.mp4", "duration": 26, "lines": ["赵云单骑，七进七出。"] },
+    { "dramaId": 15, "chapter": 3, "title": "舌战群儒", "video": "videos/ep15.mp4", "duration": 26, "lines": ["诸葛亮舌战江东群儒。"] },
+    { "dramaId": 16, "chapter": 3, "title": "草船借箭", "video": "videos/ep16.mp4", "duration": 26, "lines": ["雾夜草船，借箭十万。"] },
+    { "dramaId": 17, "chapter": 3, "title": "苦肉计",   "video": "videos/ep17.mp4", "duration": 26, "lines": ["周瑜打黄盖，一个愿打一个愿挨。"] },
+    { "dramaId": 18, "chapter": 3, "title": "火烧赤壁", "video": "videos/ep18.mp4", "duration": 26, "lines": ["东风起，火烧曹营。"] },
+    { "dramaId": 19, "chapter": 3, "title": "华容道",   "video": "videos/ep19.mp4", "duration": 26, "lines": ["关云长义释曹操。"] },
+    { "dramaId": 20, "chapter": 3, "title": "汉中争夺", "video": "videos/ep20.mp4", "duration": 26, "lines": ["定军山斩夏侯，取汉中。"] },
+    { "dramaId": 21, "chapter": 4, "title": "襄樊之战", "video": "videos/ep21.mp4", "duration": 26, "lines": ["水淹七军，威震华夏。"] },
+    { "dramaId": 22, "chapter": 4, "title": "夷陵之战", "video": "videos/ep22.mp4", "duration": 26, "lines": ["火烧连营，陆逊破蜀。"] },
+    { "dramaId": 23, "chapter": 4, "title": "白帝托孤", "video": "videos/ep23.mp4", "duration": 26, "lines": ["白帝城托孤，鞠躬尽瘁。"] },
+    { "dramaId": 24, "chapter": 4, "title": "九品中正", "video": "videos/ep24.mp4", "duration": 26, "lines": ["九品中正，门阀渐起。"] }
+  ],
+  "tutorialSteps": [
+    { "id": "welcome", "target": "", "title": "序章 · 天下大乱", "text": "黄巾起义，汉室倾颓。先看完开场，再选择你要效忠的阵营。", "action": "intro" },
+    { "id": "hall", "target": "TopBar", "title": "城池是根本", "text": "这里是你的主城。升级主城能解锁更多建筑与玩法。", "action": "highlightHall" },
+    { "id": "build", "target": "Hammer", "title": "营建司", "text": "「建造」里升级农田、伐木场、兵营。资源是争霸天下的基础。", "action": "highlightBuild" },
+    { "id": "gacha", "target": "Side0", "title": "招贤纳士", "text": "用求贤令招募三国名将，武将提供全军加成。", "action": "highlightGacha" },
+    { "id": "world", "target": "Switch", "title": "前往世界", "text": "点「世界」进入大地图，有资源点、黄巾贼、名将祠和敌方城池。", "action": "highlightWorld" },
+    { "id": "gather", "target": "Minimap", "title": "派兵采集", "text": "点击资源点 → 选兵种与数量 → 派出采集，满载后自动返程。", "action": "highlightNode" },
+    { "id": "theater", "target": "Side4", "title": "三国剧场", "text": "打仗与升城会解锁短剧。来剧场看剧领奖，也能开「大屏」连续播放。", "action": "highlightTheater" },
+    { "id": "done", "target": "", "title": "开始你的争霸之路", "text": "主线战役会引导你推进章节。祝你早日一统天下。", "action": "finish" }
   ]
 }

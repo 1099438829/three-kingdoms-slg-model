@@ -1,0 +1,57 @@
+{
+  "title": "三国志·维度觉醒 · 引导与短剧配置（参考 sanguozhi 引导数据）",
+  "videoBase": "videos/",
+  "posterBase": "posters/",
+  "license": "Public Domain（中国通史·三国鼎立 / 三国的星空 2025）",
+  "intro": {
+    "ep": 1,
+    "label": "PROLOGUE",
+    "title": "序章 · 黄巾之乱",
+    "subtitle": "「天空裂开的时候，我们才知道自己一直住在别人折叠的纸上。」",
+    "enterText": "进入战役战场",
+    "video": "videos/ep01.mp4"
+  },
+  "chapters": [
+    {"id": 1, "name": "第一章 · 黄巾之乱", "desc": "天下大乱，群雄并起"},
+    {"id": 2, "name": "第二章 · 讨伐董卓", "desc": "关东联军，共讨国贼"},
+    {"id": 3, "name": "第三章 · 群雄逐鹿", "desc": "官渡鏖战，三分天下"},
+    {"id": 4, "name": "第四章 · 赤壁烽火", "desc": "火烧赤壁，鼎足而立"}
+  ],
+  "episodes": [
+    {"ep": 1, "chapter": 1, "title": "黄巾起义", "file": "ep01.mp4", "poster": "ep01.jpg", "duration": 26, "lines": ["苍天已死，黄天当立。", "黄巾揭竿，汉室倾颓。"]},
+    {"ep": 2, "chapter": 1, "title": "桃园结义", "file": "ep02.mp4", "poster": "ep02.jpg", "duration": 26, "lines": ["不求同年同月生，但求同年同月死。"]},
+    {"ep": 3, "chapter": 1, "title": "讨伐董卓", "file": "ep03.mp4", "poster": "ep03.jpg", "duration": 26, "lines": ["关东联军，共讨国贼。"]},
+    {"ep": 4, "chapter": 1, "title": "虎牢关", "file": "ep04.mp4", "poster": "ep04.jpg", "duration": 26, "lines": ["三英战吕布，名震天下。"]},
+    {"ep": 5, "chapter": 1, "title": "迁都长安", "file": "ep05.mp4", "poster": "ep05.jpg", "duration": 26, "lines": ["焚洛阳，迁长安。"]},
+    {"ep": 6, "chapter": 1, "title": "联盟裂痕", "file": "ep06.mp4", "poster": "ep06.jpg", "duration": 26, "lines": ["联军各怀异心，分崩离析。"]},
+    {"ep": 7, "chapter": 2, "title": "兖州之争", "file": "ep07.mp4", "poster": "ep07.jpg", "duration": 26, "lines": ["曹操据兖州，收青州兵。"]},
+    {"ep": 8, "chapter": 2, "title": "徐州易主", "file": "ep08.mp4", "poster": "ep08.jpg", "duration": 26, "lines": ["陶谦让徐州，刘备领牧。"]},
+    {"ep": 9, "chapter": 2, "title": "衣带诏", "file": "ep09.mp4", "poster": "ep09.jpg", "duration": 26, "lines": ["衣带密诏，诛曹兴汉。"]},
+    {"ep": 10, "chapter": 2, "title": "官渡之战", "file": "ep10.mp4", "poster": "ep10.jpg", "duration": 26, "lines": ["以少胜多，决战官渡。"]},
+    {"ep": 11, "chapter": 2, "title": "乌巢烧粮", "file": "ep11.mp4", "poster": "ep11.jpg", "duration": 26, "lines": ["奇袭乌巢，焚其粮草。"]},
+    {"ep": 12, "chapter": 2, "title": "北方一统", "file": "ep12.mp4", "poster": "ep12.jpg", "duration": 26, "lines": ["袁氏覆灭，北方归一。"]},
+    {"ep": 13, "chapter": 3, "title": "三顾茅庐", "file": "ep13.mp4", "poster": "ep13.jpg", "duration": 26, "lines": ["三顾茅庐，隆中一对。"]},
+    {"ep": 14, "chapter": 3, "title": "长坂坡", "file": "ep14.mp4", "poster": "ep14.jpg", "duration": 26, "lines": ["赵云单骑，七进七出。"]},
+    {"ep": 15, "chapter": 3, "title": "舌战群儒", "file": "ep15.mp4", "poster": "ep15.jpg", "duration": 26, "lines": ["诸葛亮舌战江东群儒。"]},
+    {"ep": 16, "chapter": 3, "title": "草船借箭", "file": "ep16.mp4", "poster": "ep16.jpg", "duration": 26, "lines": ["雾夜草船，借箭十万。"]},
+    {"ep": 17, "chapter": 3, "title": "苦肉计", "file": "ep17.mp4", "poster": "ep17.jpg", "duration": 26, "lines": ["周瑜打黄盖，一个愿打一个愿挨。"]},
+    {"ep": 18, "chapter": 3, "title": "火烧赤壁", "file": "ep18.mp4", "poster": "ep18.jpg", "duration": 26, "lines": ["东风起，火烧曹营。"]},
+    {"ep": 19, "chapter": 3, "title": "华容道", "file": "ep19.mp4", "poster": "ep19.jpg", "duration": 26, "lines": ["关云长义释曹操。"]},
+    {"ep": 20, "chapter": 3, "title": "汉中争夺", "file": "ep20.mp4", "poster": "ep20.jpg", "duration": 26, "lines": ["定军山斩夏侯，取汉中。"]},
+    {"ep": 21, "chapter": 4, "title": "襄樊之战", "file": "ep21.mp4", "poster": "ep21.jpg", "duration": 26, "lines": ["水淹七军，威震华夏。"]},
+    {"ep": 22, "chapter": 4, "title": "夷陵之战", "file": "ep22.mp4", "poster": "ep22.jpg", "duration": 26, "lines": ["火烧连营，陆逊破蜀。"]},
+    {"ep": 23, "chapter": 4, "title": "白帝托孤", "file": "ep23.mp4", "poster": "ep23.jpg", "duration": 26, "lines": ["白帝城托孤，鞠躬尽瘁。"]},
+    {"ep": 24, "chapter": 4, "title": "九品中正", "file": "ep24.mp4", "poster": "ep24.jpg", "duration": 26, "lines": ["九品中正，门阀渐起。"]}
+  ],
+  "tutorialSteps": [
+    {"id": "welcome", "target": null, "title": "序章 · 天下大乱", "text": "黄巾起义，汉室倾颓。先看完开场，再选择你要效忠的阵营。", "action": "intro"},
+    {"id": "hall", "target": "#cityCanvas", "title": "城池是根本", "text": "这里是你的主城。升级主城能解锁更多建筑与玩法。", "action": "highlightHall"},
+    {"id": "build", "target": "#btnBuild", "title": "营建司", "text": "「建造」里升级农田、伐木场、兵营。资源是争霸天下的基础。", "action": "highlightBuild"},
+    {"id": "gacha", "target": "#btnGacha", "title": "招贤纳士", "text": "用求贤令招募三国名将，武将提供全军加成。", "action": "highlightGacha"},
+    {"id": "world", "target": "#btnWorld", "title": "前往世界", "text": "点「世界」进入大地图，有资源点、黄巾贼、名将祠和敌方城池。", "action": "highlightWorld"},
+    {"id": "gather", "target": "#worldCanvas", "title": "派兵采集", "text": "点击资源点 → 选兵种与数量 → 派出采集，满载后自动返程。", "action": "highlightNode"},
+    {"id": "tech", "target": "#btnTech", "title": "兵法科技", "text": "书院研究兵法，提升全军实力与资源产出。", "action": "highlightTech"},
+    {"id": "theater", "target": "#btnTheater", "title": "三国剧场", "text": "打仗与升城会解锁短剧。来剧场看剧领奖，也能开「大屏」连续播放。", "action": "highlightTheater"},
+    {"id": "done", "target": null, "title": "开始你的争霸之路", "text": "主线战役会引导你推进章节。祝你早日一统天下。", "action": "finish"}
+  ]
+}

@@ -17,6 +17,7 @@ import {
     tween, VideoPlayer,
 } from 'cc';
 import { NetManager } from '../network/socket/NetManager';
+import GuideFlow, { TutorialStep } from './GuideFlow';
 
 const { ccclass } = _decorator;
 const L = 33554432; // UI_2D
@@ -25,14 +26,24 @@ const L = 33554432; // UI_2D
 interface DramaLine { speaker: string; text: string; }
 interface DramaChapterCfg {
     dramaId: number; title: string; video: string; duration: number; lines: string[];
+    chapter?: number;          // 所属章节（1..4），对应 chaptersMeta
     isUnlocked?: boolean; isWatched?: boolean;
 }
 interface GuidePageCfg { id: number; title: string; video: string; subtitle: string; hint: string; }
+interface IntroCfg {
+    ep: number; label: string; title: string; subtitle: string; enterText: string; video: string;
+}
+interface ChapterMetaCfg { id: number; name: string; desc: string; }
 interface DramaClientConfig {
     title: string;
+    videoBase?: string;
+    posterBase?: string;
     videoSources: { primary: string[]; fallback: string[] };
+    intro?: IntroCfg;
     guide: { version: number; pages: GuidePageCfg[] };
+    chaptersMeta?: ChapterMetaCfg[];
     chapters: DramaChapterCfg[];
+    tutorialSteps?: TutorialStep[];
 }
 
 type PlayerMode = 'guide' | 'chapter';
@@ -59,6 +70,9 @@ export default class DramaPlayer extends Component {
     private rotateHint: Node = null;   // 竖屏横屏提示
     private playBtnLabel: Label = null;
     private mode: PlayerMode = 'chapter';
+    private chapterFilter = 0;         // 0=全部章节，1..4=按章节筛选
+    private continuous = true;         // 连续播放（一集结束自动下一集）
+    private tabNodes: Node[] = [];
 
     // ---------- 播放状态 ----------
     private playing = false;
@@ -101,7 +115,12 @@ export default class DramaPlayer extends Component {
             if (bigScreen) p.setBigScreen(true);
             p.onGuideDone = () => {
                 this.writeFlag(key);
-                onDone && onDone(false);
+                // 开场短剧看完 → 接着走聚光引导（对齐 sanguozhi 的 tutorialSteps）
+                const steps = p.cfg.tutorialSteps || [];
+                GuideFlow.start(steps, () => {
+                    GuideFlow.markDone(p.cfg.guide.version);
+                    onDone && onDone(false);
+                });
             };
         }).catch(() => onDone && onDone(true));
     }
@@ -211,6 +230,8 @@ export default class DramaPlayer extends Component {
 
     private currentVideoUrl(): string {
         if (this.mode === 'guide') {
+            const intro = this.cfg.intro;
+            if (intro && intro.video) return intro.video;
             const p = this.cfg.guide.pages[this.guidePageIndex];
             return p ? p.video : (this.cfg.videoSources.primary[0] || '');
         }
@@ -245,7 +266,21 @@ export default class DramaPlayer extends Component {
             this.nextGuidePage();
         } else {
             this.finishChapter();
+            this.playNextContinuous();
         }
+    }
+
+    /** 连续播放：本集结束自动播下一集（同一章节内） */
+    private playNextContinuous(): void {
+        if (!this.continuous || this.mode !== 'chapter' || !this.curChapter) return;
+        const list = this.visibleChapters();
+        const i = list.findIndex(c => c.dramaId === this.curChapter.dramaId);
+        if (i < 0 || i + 1 >= list.length) { this.setStatus('本章已播完'); return; }
+        this.curChapter = list[i + 1];
+        this.syncChapterTitle();
+        this.highlightChapterRow();
+        this.playCurrent();
+        this.setStatus(`连续播放：第 ${i + 2}/${list.length} 集`);
     }
 
     update(dt: number): void {
@@ -270,8 +305,12 @@ export default class DramaPlayer extends Component {
     private buildSubtitles(): void {
         this.subtitles = [];
         if (this.mode === 'guide') {
-            const p = this.cfg.guide.pages[this.guidePageIndex];
-            if (p) this.subtitles.push({ at: 0, text: p.subtitle });
+            const intro = this.cfg.intro;
+            if (intro && intro.subtitle) this.subtitles.push({ at: 0, text: intro.subtitle });
+            else {
+                const p = this.cfg.guide.pages[this.guidePageIndex];
+                if (p) this.subtitles.push({ at: 0, text: p.subtitle });
+            }
         } else if (this.curChapter) {
             const lines = this.curChapter.lines || [];
             const dur = this.curChapter.duration || 10;
@@ -285,7 +324,7 @@ export default class DramaPlayer extends Component {
     // ============================================================
 
     private nextGuidePage(): void {
-        const pages = this.cfg.guide.pages;
+        const pages = this.cfg.guide.pages || [];
         if (this.guidePageIndex + 1 >= pages.length) { this.close(true); return; }
         this.guidePageIndex++;
         this.syncGuideText();
@@ -297,6 +336,12 @@ export default class DramaPlayer extends Component {
     }
 
     private syncGuideText(): void {
+        const intro = this.cfg.intro;
+        if (intro) {
+            if (this.titleLabel) this.titleLabel.string = `${intro.label || 'PROLOGUE'}  ${intro.title || ''}`;
+            if (this.statusLabel) this.statusLabel.string = intro.subtitle || '';
+            return;
+        }
         const p = this.cfg.guide.pages[this.guidePageIndex];
         if (!p) return;
         if (this.titleLabel) this.titleLabel.string = `${p.title}  (${this.guidePageIndex + 1}/${this.cfg.guide.pages.length})`;
@@ -381,11 +426,22 @@ export default class DramaPlayer extends Component {
         this.layout();
     }
 
-    /** Web：请求原生全屏；Android：VideoPlayer 支持全屏时走原生层 */
+    /** Web：对 video 的容器（游戏根）请求全屏，保留 Cocos 自绘 UI；Android 走原生层 */
     private enterBigScreenDom(): void {
-        if (!sys.isBrowser || !this.vp) return;
-        const el = this.vp.nativeVideo as HTMLVideoElement;
-        if (el && el.requestFullscreen) { try { el.requestFullscreen(); } catch (e) {} }
+        if (!sys.isBrowser || typeof document === 'undefined') return;
+        const el = this.vp?.nativeVideo as HTMLVideoElement;
+        // 优先全屏游戏容器，避免原生 video 全屏把自定义 HUD/字幕盖掉
+        const host = (el && el.parentElement)
+            || document.getElementById('GameCanvas')
+            || document.querySelector('.cocos-game-container');
+        const target = (host && (host as HTMLElement).requestFullscreen && host !== el)
+            ? host : el;
+        if (target && (target as HTMLElement).requestFullscreen) {
+            try {
+                const r = (target as HTMLElement).requestFullscreen();
+                if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => {});
+            } catch (e) {}
+        }
     }
     private exitBigScreenDom(): void {
         if (!sys.isBrowser || typeof document === 'undefined') return;
@@ -424,12 +480,14 @@ export default class DramaPlayer extends Component {
         this.progressG = this.mk('Progress', hud, 0, 30, 600, 8).addComponent(Graphics);
 
         // 控制按钮
-        this.mkBtn(hud, 'Play', -250, -18, 90, 44, '播放', () => {
+        const playText = this.mode === 'guide' ? (this.cfg.intro?.enterText || '进入战场') : '暂停';
+        this.mkBtn(hud, 'Play', -230, -18, 150, 44, playText, () => {
+            if (this.mode === 'guide') { this.close(true); return; }   // 开场结束 → 进入聚光引导
             if (!this.vp) return;
-            if (this.playing) { this.vp.pause(); this.playBtnLabel.string = '播放'; }
-            else { this.vp.play(); this.playBtnLabel.string = '暂停'; }
+            if (this.playing) { this.vp.pause(); if (this.playBtnLabel) this.playBtnLabel.string = '播放'; }
+            else { this.vp.play(); if (this.playBtnLabel) this.playBtnLabel.string = '暂停'; }
         });
-        this.playBtnLabel = this.lab(hud.getChildByName('Play'), '暂停', 15);
+        if (this.mode === 'chapter') this.playBtnLabel = this.lab(hud.getChildByName('Play'), '暂停', 15);
 
         this.mkBtn(hud, 'Back10', -140, -18, 80, 44, '↞10s', () => { if (this.vp) this.vp.currentTime = Math.max(0, this.vp.currentTime - 10); });
         this.mkBtn(hud, 'Fwd10', -45, -18, 80, 44, '10s↠', () => { if (this.vp) this.vp.currentTime += 10; });
@@ -443,28 +501,94 @@ export default class DramaPlayer extends Component {
         if (this.mode === 'guide') this.syncGuideText();
     }
 
+    /** 当前筛选下的剧集列表 */
+    private visibleChapters(): DramaChapterCfg[] {
+        const all = this.cfg.chapters || [];
+        if (!this.chapterFilter) return all;
+        return all.filter(c => (c.chapter || 1) === this.chapterFilter);
+    }
+
     private buildChapterList(force = false): void {
         if (this.mode !== 'chapter') return;
         if (this.chapterRoot && this.chapterRoot.isValid) {
             this.chapterRoot.active = force ? !this.chapterRoot.active : true;
             return;
         }
-        this.chapterRoot = this.mk('Chapters', this.root, 0, 0, 320, 900);
+        const s = view.getVisibleSize();
+        const panelH = Math.min((s.height || 1280) - 260, 900);
+        this.chapterRoot = this.mk('Chapters', this.root, 0, 0, 340, panelH);
         this.rect(this.chapterRoot, '#101C2A', 246, 12);
-        this.lab(this.mk('CTitle', this.chapterRoot, 0, 410, 280, 40), '短剧章节', 20, '#F5C542');
-        this.cfg.chapters.forEach((c, i) => {
-            const y = 350 - i * 92;
-            const row = this.mk('C' + i, this.chapterRoot, 0, y, 290, 78);
-            this.rect(row, c.dramaId === this.curChapter?.dramaId ? '#2E6FD8' : '#22344A', 250, 8);
-            this.lab(this.mk('CN' + i, row, 0, 16, 270, 30), `${i + 1}. ${c.title}`, 15, '#FFFFFF');
-            this.lab(this.mk('CD' + i, row, 0, -18, 270, 24), `时长 ${c.duration}s · ${c.lines[0] || ''}`, 11, '#9FC3D6');
-            this.btn(row, () => { this.curChapter = c; this.syncChapterTitle(); this.playCurrent(); });
+
+        this.lab(this.mk('CTitle', this.chapterRoot, 0, panelH / 2 - 40, 300, 40), '三国剧场', 20, '#F5C542');
+
+        // 章节页签（chaptersMeta）
+        const metas = this.cfg.chaptersMeta || [];
+        this.tabNodes = [];
+        const tabY = panelH / 2 - 88;
+        const tabW = metas.length ? Math.min(84, 320 / metas.length) : 84;
+        metas.forEach((m, i) => {
+            const x = -160 + tabW / 2 + i * (tabW + 4);
+            const tb = this.mk('Tab' + i, this.chapterRoot, x, tabY, tabW, 40);
+            this.rect(tb, (this.chapterFilter === m.id) ? '#2E6FD8' : '#22344A', 250, 8);
+            this.lab(tb, '第' + '一二三四五六'[m.id - 1] + '章', 13, '#FFFFFF');
+            this.btn(tb, () => { this.chapterFilter = m.id; this.rebuildChapterRows(); });
+            this.tabNodes.push(tb);
         });
+
+        this.rebuildChapterRows();
         this.layout();
     }
 
+    /** 重绘剧集行（切换章节页签时） */
+    private rebuildChapterRows(): void {
+        if (!this.chapterRoot || !this.chapterRoot.isValid) return;
+        // 清掉旧行
+        this.chapterRoot.children.slice().forEach(c => {
+            if (c.name.startsWith('C') && c.name !== 'CTitle') c.destroy();
+        });
+        // 页签高亮
+        this.tabNodes.forEach((tb, i) => {
+            const meta = (this.cfg.chaptersMeta || [])[i];
+            if (meta) this.rect(tb, (this.chapterFilter === meta.id) ? '#2E6FD8' : '#22344A', 250, 8);
+        });
+
+        const list = this.visibleChapters();
+        const panelH = this.chapterRoot.getComponent(UITransform).height;
+        const top = panelH / 2 - 150;
+        const rowH = Math.max(48, Math.min(78, (panelH - 220) / Math.max(1, list.length)));
+        list.forEach((c, i) => {
+            const y = top - i * (rowH + 6);
+            if (y < -panelH / 2 + 30) return;
+            const row = this.mk('C' + i, this.chapterRoot, 0, y, 310, rowH);
+            const sel = c.dramaId === this.curChapter?.dramaId;
+            this.rect(row, sel ? '#2E6FD8' : '#22344A', 250, 8);
+            this.lab(this.mk('CN' + i, row, 0, rowH > 60 ? 14 : 6, 290, 26), `EP${String(c.dramaId).padStart(2, '0')}  ${c.title}`, 14, '#FFFFFF');
+            this.lab(this.mk('CD' + i, row, 0, rowH > 60 ? -16 : -14, 290, 22),
+                `时长 ${c.duration}s · ${(c.lines && c.lines[0]) || ''}`, 11, '#9FC3D6');
+            this.btn(row, () => {
+                this.curChapter = c;
+                this.syncChapterTitle();
+                this.highlightChapterRow();
+                this.playCurrent();
+            });
+        });
+        this.chapterRoot.getChildByName('CList')?.destroy();
+        const cl = this.mk('CList', this.chapterRoot, 0, -panelH / 2 + 26, 300, 26);
+        this.rect(cl, '#1A2C40', 220, 6);
+        this.lab(cl, `${list.length} 集 · 连续播放 ${this.continuous ? '开' : '关'}（点击切换）`, 11, '#7FDBFF');
+        this.btn(cl, () => { this.continuous = !this.continuous; this.rebuildChapterRows(); });
+    }
+
+    private highlightChapterRow(): void {
+        this.rebuildChapterRows();
+    }
+
     private syncChapterTitle(): void {
-        if (this.titleLabel) this.titleLabel.string = this.curChapter?.title || '短剧';
+        const c = this.curChapter;
+        if (this.titleLabel) {
+            const meta = (this.cfg.chaptersMeta || []).find(m => m.id === (c?.chapter || 1));
+            this.titleLabel.string = c ? `${meta ? meta.name + ' · ' : ''}第${c.dramaId}集 ${c.title}` : '短剧';
+        }
     }
 
     private buildRotateHint(): void {

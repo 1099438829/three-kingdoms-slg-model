@@ -3,123 +3,197 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>维度觉醒 · 短剧引导 / 章节播放 · 预览</title>
+<title>三国志·维度觉醒 · 引导短剧 / 三国剧场</title>
 <style>
   :root{
     --bg:#050810; --panel:#101C2A; --panel2:#152638; --line:#22344A;
-    --gold:#F5C542; --txt:#EAF6F6; --sub:#9FC3D6; --blue:#2E6FD8; --green:#5A8A3C; --red:#E85C5C;
+    --gold:#F5C542; --txt:#EAF6F6; --sub:#9FC3D6; --teal:#2ED9C3; --blue:#2E6FD8; --green:#5A8A3C; --red:#E85C5C;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;background:#000;color:var(--txt);
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
   #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
-  /* 竖屏手机画布 720x1280 等比缩放 */
   #phone{position:relative;width:720px;height:1280px;transform-origin:center center;background:var(--bg);overflow:hidden}
   .hidden{display:none!important}
 
-  /* ===== 游戏底图（简化的 HUD，示意短剧入口） ===== */
-  #game{position:absolute;inset:0;background:
-    radial-gradient(circle at 50% 30%, #14304a 0%, #0a1622 55%, #050810 100%);}
-  #game .hud-top{position:absolute;top:40px;left:30px;right:30px;height:120px;background:linear-gradient(90deg,#12263a,#0c1a28);
-    border-radius:14px;display:flex;align-items:center;padding:0 24px;gap:18px;box-shadow:0 4px 20px #0006}
-  .avatar{width:86px;height:86px;border-radius:50%;background:linear-gradient(135deg,#4A6FA5,#7B5AA6);border:3px solid var(--gold)}
+  /* ================= 游戏 HUD ================= */
+  #game{position:absolute;inset:0;background:radial-gradient(circle at 50% 28%,#14304a 0%,#0a1622 55%,#050810 100%)}
+  .hud-top{position:absolute;top:36px;left:24px;right:24px;height:118px;background:linear-gradient(90deg,#12263a,#0c1a28);
+    border-radius:14px;display:flex;align-items:center;padding:0 22px;gap:16px;box-shadow:0 4px 20px #0006;border:1px solid #1c3247}
+  .avatar{width:82px;height:82px;border-radius:50%;background:linear-gradient(135deg,#4A6FA5,#7B5AA6);border:3px solid var(--gold);flex:0 0 auto}
   .res{font-size:20px;color:var(--gold);font-weight:700}
-  .res small{color:var(--sub);font-size:15px;margin-left:6px}
-  .center-hint{position:absolute;top:46%;left:0;right:0;text-align:center;color:#7fa8c0;font-size:22px;line-height:1.9}
-  .center-hint b{color:var(--gold);font-size:30px;display:block;margin-bottom:10px}
-  .btn-main{position:absolute;left:50%;transform:translateX(-50%);bottom:200px;padding:20px 56px;border-radius:16px;
-    background:linear-gradient(135deg,#3B6F9C,#2E6FD8);color:#fff;font-size:26px;font-weight:800;border:none;cursor:pointer;
-    box-shadow:0 8px 24px #2E6FD866}
-  .btn-main:active{transform:translateX(-50%) scale(.96)}
-  .btn-ghost{position:absolute;left:50%;transform:translateX(-50%);bottom:110px;padding:14px 40px;border-radius:14px;
-    background:#22344A;color:var(--sub);font-size:20px;border:1px solid var(--line);cursor:pointer}
-  .menu{position:absolute;left:0;right:0;bottom:0;height:120px;background:#101C2A;display:flex;justify-content:space-around;
-    align-items:center;border-top:1px solid var(--line)}
-  .menu div{color:#fff;font-size:24px;font-weight:700;opacity:.85}
-  .menu div.on{color:var(--gold)}
+  .res small{color:var(--sub);font-size:14px;margin-left:6px}
+  #cityCanvas{position:absolute;top:170px;left:50%;transform:translateX(-50%);width:520px;height:300px;border-radius:18px;
+    background:radial-gradient(circle at 50% 60%,#1d3b57,#0d1b28);border:1px solid #24425c;
+    display:flex;align-items:center;justify-content:center;color:#7fa8c0;font-size:22px;letter-spacing:2px}
+  #cityCanvas b{color:var(--gold);font-size:30px;display:block;text-align:center;margin-bottom:8px}
+  #worldCanvas{position:absolute;top:490px;left:50%;transform:translateX(-50%);width:600px;height:300px;border-radius:18px;
+    background:linear-gradient(160deg,#123524,#0a1c14);border:1px solid #1e4430;display:flex;align-items:center;justify-content:center;
+    color:#7fb99a;font-size:22px;letter-spacing:2px}
+  #worldCanvas b{color:var(--teal);font-size:30px;display:block;text-align:center;margin-bottom:8px}
+  .dock{position:absolute;left:0;right:0;bottom:0;height:150px;background:#0d1826;border-top:1px solid var(--line);
+    display:flex;justify-content:space-around;align-items:center;padding:0 8px}
+  .dock .btn-d{width:118px;height:96px;border-radius:16px;background:#152638;border:1px solid #24425c;display:flex;
+    flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:.15s}
+  .dock .btn-d:hover{background:#1c3146}
+  .dock .btn-d .ic{font-size:34px}
+  .dock .btn-d .nm{font-size:19px;color:#cfe6f5;font-weight:700}
+  .dock .btn-d:active{transform:scale(.95)}
 
-  /* ===== 播放器 ===== */
-  #player{position:absolute;inset:0;background:#050810;display:flex;flex-direction:column;z-index:10}
+  /* ================= 开场短剧（默认大屏） ================= */
+  #intro{position:absolute;inset:0;z-index:40;background:#000}
+  #introV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+  .intro-grad{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.62),transparent 26%,transparent 58%,rgba(0,0,0,.9));pointer-events:none}
+  .intro-top{position:absolute;top:0;left:0;right:0;padding:26px 30px;display:flex;align-items:center;gap:12px;z-index:3}
+  .intro-tag{font-size:14px;letter-spacing:4px;color:var(--teal);font-weight:800}
+  .intro-title{font-size:24px;font-weight:800;color:#fff}
+  .intro-skip{margin-left:auto;font-size:16px;color:#dfe9ec;background:rgba(255,255,255,.14);border:none;
+    border-radius:16px;padding:10px 20px;backdrop-filter:blur(6px);cursor:pointer}
+  .intro-bottom{position:absolute;bottom:0;left:0;right:0;padding:0 30px 40px;z-index:3;text-align:center}
+  .intro-sub{font-size:19px;color:#cfe0e6;line-height:1.8;max-width:560px;margin:0 auto 22px}
+  .intro-go{padding:18px 46px;border-radius:26px;border:none;cursor:pointer;
+    background:linear-gradient(135deg,#2ED9C3,#1a9e91);color:#04231f;font-weight:900;font-size:22px;box-shadow:0 10px 28px #2ED9C355}
+  .intro-go:active{transform:scale(.96)}
+  .intro-bar{position:absolute;left:0;bottom:0;height:4px;width:0;background:var(--teal);z-index:4;transition:width .2s linear}
+
+  /* ================= 新手引导（聚光灯） ================= */
+  #tutorial{position:absolute;inset:0;z-index:50;pointer-events:none}
+  #tutorial.on{pointer-events:auto}
+  #tutMask{position:absolute;inset:0;background:rgba(3,6,12,.72);transition:clip-path .2s}
+  #tutRing{position:absolute;border:3px solid var(--teal);border-radius:14px;box-shadow:0 0 0 2px #2ED9C355,0 0 30px #2ED9C377;opacity:0;transition:.2s}
+  #tutRing.on{opacity:1}
+  .tut-card{position:absolute;left:50%;transform:translateX(-50%);width:620px;background:var(--panel);border:1px solid #2a4a66;
+    border-radius:18px;padding:24px 28px;box-shadow:0 14px 40px #0009}
+  .tut-step{font-size:15px;color:var(--teal);letter-spacing:2px;font-weight:800}
+  .tut-card h4{margin:10px 0 8px;font-size:28px;color:var(--gold)}
+  .tut-card p{margin:0 0 18px;font-size:19px;color:#d6e6ee;line-height:1.7}
+  .tut-acts{display:flex;gap:14px;justify-content:flex-end}
+  .tut-skip{position:absolute;top:30px;right:30px;background:rgba(255,255,255,.1);color:#cfe0e6;border:none;
+    border-radius:16px;padding:10px 20px;font-size:16px;cursor:pointer}
+  .tut-finger{position:absolute;font-size:44px;animation:bounce 1s infinite}
+  @keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+
+  /* ================= 三国剧场 ================= */
+  #theater{position:absolute;inset:0;z-index:35;background:linear-gradient(180deg,#0a1622,#050810)}
+  .th-head{padding:34px 30px 12px;display:flex;align-items:center;gap:14px}
+  .th-head h2{margin:0;font-size:34px;color:var(--gold)}
+  .th-head .sub{color:var(--sub);font-size:16px;margin-left:4px}
+  .th-close{margin-left:auto;width:64px;height:64px;border-radius:50%;background:#22344A;color:#fff;border:none;font-size:30px;cursor:pointer}
+  .th-tabs{display:flex;gap:12px;padding:6px 30px 14px;overflow-x:auto}
+  .th-tab{flex:0 0 auto;padding:12px 22px;border-radius:14px;background:#152638;border:1px solid #24425c;color:#9FC3D6;
+    font-size:18px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .th-tab.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+  .th-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding:8px 30px 30px;overflow-y:auto;max-height:1030px}
+  .ep-card{position:relative;border-radius:14px;overflow:hidden;background:#0e1c2a;border:1px solid #1e344a;cursor:pointer;transition:.15s}
+  .ep-card:hover{border-color:var(--teal);transform:translateY(-2px)}
+  .ep-card .cover{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:#0a141c}
+  .ep-card .meta{padding:10px 12px 12px}
+  .ep-card .ep-no{font-size:13px;color:var(--teal);font-weight:800}
+  .ep-card .ep-ti{font-size:18px;color:#fff;font-weight:700;margin-top:2px}
+  .ep-card .badge{position:absolute;top:8px;left:8px;background:#000a;color:var(--gold);font-size:12px;padding:3px 9px;border-radius:10px}
+
+  /* ================= 播放器 ================= */
+  #player{position:absolute;inset:0;background:#050810;z-index:45;display:flex;flex-direction:column}
   #videoWrap{position:relative;width:100%;aspect-ratio:16/9;background:#000;display:flex;align-items:center;justify-content:center}
   #video{width:100%;height:100%;object-fit:contain;background:#000}
-  #videoErr{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--sub);font-size:20px;
-    text-align:center;padding:20px;line-height:1.7}
-  .subtitle{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;background:#0a141cd9;color:var(--txt);
-    font-size:20px;padding:10px 22px;border-radius:10px;max-width:88%;text-align:center;line-height:1.5}
-  #ctrl{flex:1;padding:24px 28px;display:flex;flex-direction:column;gap:16px;overflow:auto}
-  .p-title{font-size:30px;font-weight:800;color:var(--gold)}
-  .p-status{font-size:18px;color:var(--sub);min-height:26px}
+  #videoErr{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--sub);
+    font-size:20px;text-align:center;padding:20px;line-height:1.7}
+  .subtitle{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;background:#0a141cd9;color:var(--txt);
+    font-size:21px;padding:10px 24px;border-radius:12px;max-width:88%;text-align:center;line-height:1.5}
+  .src-tag{position:absolute;top:14px;left:16px;font-size:12px;color:#9fb6bd;background:#0009;padding:5px 12px;border-radius:10px}
+  #ctrl{flex:1;padding:22px 28px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+  .p-title{font-size:28px;font-weight:800;color:var(--gold)}
+  .p-status{font-size:17px;color:var(--sub);min-height:24px}
   .progress{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
   .progress > i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s linear}
-  .btns{display:flex;gap:14px;flex-wrap:wrap}
-  .btn{padding:16px 22px;border-radius:12px;background:var(--blue);color:#fff;font-size:20px;font-weight:700;border:none;cursor:pointer;flex:0 0 auto}
+  .btns{display:flex;gap:12px;flex-wrap:wrap}
+  .btn{padding:15px 22px;border-radius:12px;background:var(--blue);color:#fff;font-size:19px;font-weight:700;border:none;cursor:pointer}
   .btn.green{background:var(--green)} .btn.ghost{background:#22344A;color:var(--sub)} .btn.red{background:#684744}
   .btn:active{transform:scale(.96)}
-  .chapter-list{display:flex;flex-direction:column;gap:12px;margin-top:6px}
-  .chapter-item{padding:16px 20px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);cursor:pointer;transition:.15s}
-  .chapter-item:hover{background:#1c2f42}
-  .chapter-item.active{border-color:var(--gold);background:#20334a}
-  .chapter-item b{font-size:20px;color:#fff}
-  .chapter-item span{display:block;font-size:14px;color:var(--sub);margin-top:4px}
 
-  /* 大屏：横屏全屏 */
+  /* 大屏（横屏全屏，保留自定义 UI） */
   body.bigscreen #phone{transform:none!important;width:100vw;height:100vh;border-radius:0}
   body.bigscreen #player{background:#000}
   body.bigscreen #videoWrap{flex:1;aspect-ratio:auto}
-  body.bigscreen #ctrl{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,#000000cc);
-    flex:0 0 auto;padding:20px 30px}
-  body.bigscreen .subtitle{bottom:190px;font-size:24px;background:#000000b0}
-  body.bigscreen .chapter-list{display:none}
+  body.bigscreen #ctrl{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,#000000cc);flex:0 0 auto;padding:18px 30px}
+  body.bigscreen .subtitle{bottom:150px;font-size:24px}
   .rotate-tip{position:absolute;inset:0;background:#0a141cf0;display:none;flex-direction:column;align-items:center;
-    justify-content:center;gap:20px;color:var(--gold);font-size:28px;z-index:30;text-align:center}
+    justify-content:center;gap:18px;color:var(--gold);font-size:28px;z-index:60;text-align:center}
   .rotate-tip small{color:var(--sub);font-size:20px}
 
-  /* 首次进入提示（非阻塞小胶囊，默认已进入大屏引导） */
-  #introGate{position:absolute;left:50%;top:26px;transform:translateX(-50%);z-index:60;
-    display:flex;align-items:center;gap:10px;background:#0a141ce6;border:1px solid #2E6FD8;
-    padding:12px 26px;border-radius:40px;color:#cfe6f5;font-size:20px;cursor:pointer;
+  /* 声音胶囊 */
+  #soundPill{position:absolute;left:50%;top:26px;transform:translateX(-50%);z-index:70;display:none;align-items:center;gap:10px;
+    background:#0a141ce6;border:1px solid var(--blue);padding:12px 26px;border-radius:40px;color:#cfe6f5;font-size:20px;cursor:pointer;
     box-shadow:0 6px 20px #0008;animation:pulse 1.8s infinite}
   @keyframes pulse{0%,100%{box-shadow:0 6px 20px #0008}50%{box-shadow:0 6px 26px #2E6FD8aa}}
-  #introGate .ig-inner{display:flex;align-items:center;gap:10px}
-  .ig-logo{font-size:22px;font-weight:800;color:var(--gold)}
-  .ig-sub{display:none}
-  .ig-btn{background:none;border:none;color:#cfe6f5;font-size:20px;cursor:pointer;padding:0}
-  .ig-tip{display:none}
+
+  .toast{position:absolute;left:50%;top:16%;transform:translateX(-50%);background:#0a141ce6;color:var(--gold);
+    padding:16px 32px;border-radius:12px;font-size:24px;font-weight:700;z-index:99;pointer-events:none;transition:opacity .4s}
 </style>
 </head>
 <body>
 <div id="stage">
   <div id="phone">
-    <!-- 游戏 HUD 示意 -->
+    <!-- 游戏 HUD（含引导目标元素 id） -->
     <div id="game">
       <div class="hud-top">
         <div class="avatar"></div>
         <div>
           <div class="res">战力 12500</div>
-          <div class="res" style="font-size:16px;color:#7FDBFF">V6 · 维度觉醒</div>
+          <div class="res" style="font-size:15px;color:#7FDBFF">V6 · 维度觉醒</div>
         </div>
         <div style="margin-left:auto;text-align:right">
           <div class="res">粮 5万 <small>木 5万</small></div>
-          <div class="res" style="font-size:16px">金 2万 <small>宝 200</small></div>
+          <div class="res" style="font-size:15px">金 2万 <small>宝 200</small></div>
         </div>
       </div>
-      <div class="center-hint">
-        <b>维度觉醒</b>
-        裂隙在收缩，我们只剩七十二次呼吸。<br>点击下方观看真实短剧引导与章节。
+      <div id="cityCanvas"><div><b>主城 · 洛阳</b>点击城池营建、征兵</div></div>
+      <div id="worldCanvas"><div><b>世界 · 中原</b>资源点 / 黄巾贼 / 名将祠</div></div>
+      <div class="dock">
+        <div class="btn-d" id="btnBuild"><span class="ic">🏗️</span><span class="nm">建造</span></div>
+        <div class="btn-d" id="btnGacha"><span class="ic">🎴</span><span class="nm">招贤</span></div>
+        <div class="btn-d" id="btnWorld"><span class="ic">🗺️</span><span class="nm">世界</span></div>
+        <div class="btn-d" id="btnTech"><span class="ic">📜</span><span class="nm">科技</span></div>
+        <div class="btn-d" id="btnTheater"><span class="ic">🎬</span><span class="nm">剧场</span></div>
       </div>
-      <button class="btn-main" id="btnGuide">▶ 观看短剧引导</button>
-      <button class="btn-ghost" id="btnChapters">短剧章节列表</button>
-      <div class="menu">
-        <div class="on">主城</div><div>统帅</div><div>出征</div><div>联盟</div><div>赛季</div>
+    </div>
+
+    <!-- 新手引导遮罩 -->
+    <div id="tutorial"><div id="tutMask"></div><div id="tutRing"></div></div>
+
+    <!-- 三国剧场 -->
+    <div id="theater" class="hidden">
+      <div class="th-head">
+        <h2>三国剧场</h2><span class="sub" id="thSub">4 章 · 24 集 · 公有领域</span>
+        <button class="th-close" id="thClose">×</button>
       </div>
+      <div class="th-tabs" id="thTabs"></div>
+      <div class="th-grid" id="thGrid"></div>
+    </div>
+
+    <!-- 开场短剧（默认大屏） -->
+    <div id="intro">
+      <video id="introV" playsinline webkit-playsinline autoplay muted preload="auto" src="videos/ep01.mp4"></video>
+      <div class="intro-grad"></div>
+      <div class="intro-top">
+        <div class="intro-tag">PROLOGUE</div>
+        <div class="intro-title">序章 · 黄巾之乱</div>
+        <button class="intro-skip" id="introSkip">跳过 ›</button>
+      </div>
+      <div class="intro-bottom">
+        <div class="intro-sub">「天空裂开的时候，我们才知道自己一直住在别人折叠的纸上。」</div>
+        <button class="intro-go" id="introGo">进入战役战场</button>
+      </div>
+      <div class="intro-bar" id="introBar"></div>
     </div>
 
     <!-- 播放器 -->
     <div id="player" class="hidden">
       <div id="videoWrap">
         <video id="video" playsinline webkit-playsinline preload="metadata"></video>
-        <div id="videoErr">视频源加载失败，正在尝试备用源…</div>
+        <div id="videoErr">视频源加载失败</div>
         <div class="subtitle" id="subtitle"></div>
+        <div class="src-tag" id="srcTag"></div>
       </div>
       <div id="ctrl">
         <div class="p-title" id="pTitle">短剧</div>
@@ -130,197 +204,256 @@
           <button class="btn ghost" id="bBack">↞10s</button>
           <button class="btn ghost" id="bFwd">10s↠</button>
           <button class="btn" id="bBig">大屏</button>
-          <button class="btn green" id="bSkip">跳过</button>
+          <button class="btn green" id="bNext">下一集</button>
           <button class="btn red" id="bClose">关闭</button>
         </div>
-        <div class="chapter-list" id="chapterList"></div>
       </div>
       <div class="rotate-tip" id="rotateTip">请横屏观看大屏模式<small>旋转设备，或点击「退出大屏」</small></div>
     </div>
 
-    <!-- 提示：点击开启声音与全屏（默认已自动进入大屏引导） -->
-    <div id="introGate">
-      <div class="ig-inner">
-        <span class="ig-logo">维度觉醒</span>
-        <button class="ig-btn" id="igEnter">🔊 点击开启声音与全屏</button>
-      </div>
-    </div>
+    <div id="soundPill">🔊 点击开启声音与全屏</div>
   </div>
 </div>
 
 <script>
-/* ================= 配置（与 assets/resources/config/drama_client_config.json 同源） ================= */
-const CONFIG = {
-  videoSources: {
-    fallback: [
-      "https://cdn.jsdelivr.net/gh/mdn/interactive-examples@main/live-examples/media/cc0-videos/flower.mp4",
-      "https://media.w3.org/2010/05/bunny/trailer.mp4",
-      "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4"
-    ]
-  },
-  guide: { version: 1, pages: [
-    { id:1, title:"裂隙之中，醒来", video:"https://media.w3.org/2010/05/sintel/trailer.mp4",
-      subtitle:"七十二次呼吸之后，世界将坍缩成一道缝。", hint:"点击「继续」观看下一段记忆" },
-    { id:2, title:"扶起观测塔", video:"https://vjs.zencdn.net/v/oceans.mp4",
-      subtitle:"塔还歪着。把它扶起来，我才能看清外面。", hint:"回到主城，升级你的第一座建筑" },
-    { id:3, title:"第一支军队", video:"https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4",
-      subtitle:"资源点可以采集，野蛮人可以击败。", hint:"点击地图上的资源点开始采集" },
-    { id:4, title:"降维 · 出击", video:"https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4",
-      subtitle:"把三维的敌人，压进二维的沙盘。", hint:"出征兵种互相克制，善用它" }
-  ]},
-  chapters: [
-    { dramaId:1, title:"序章·裂隙苏醒", video:"https://media.w3.org/2010/05/sintel/trailer.mp4", duration:52, lines:["零：你终于醒了。","旁白：裂隙在收缩，我们只剩七十二次呼吸。"] },
-    { dramaId:2, title:"第一章·诸国降维", video:"https://vjs.zencdn.net/v/oceans.mp4", duration:46, lines:["零：看见那道缝了吗？它不该在那儿。"] },
-    { dramaId:3, title:"第二章·光锥之内", video:"https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4", duration:10, lines:["铁砧：塔已重建，维度光束稳定。"] },
-    { dramaId:4, title:"第三章·黑曜高地", video:"https://test-videos.co.uk/vids/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4", duration:10, lines:["织网者：斥候在裂隙边缘停住了。"] },
-    { dramaId:5, title:"第四章·深海回响", video:"https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4", duration:10, lines:["缝合者：缝里挤出来的东西，怕的不是人数。"] },
-    { dramaId:6, title:"第五章·千古一帝", video:"https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_2MB.mp4", duration:10, lines:["旁白：千古一帝，降维而来。"] },
-    { dramaId:7, title:"第六章·维度裂隙", video:"https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4", duration:5, lines:["零：进去。别带太多人。"] },
-    { dramaId:8, title:"终章·奇点归零", video:"https://media.w3.org/2010/05/bunny/movie.mp4", duration:33, lines:["零：七十二次呼吸，用完之前，结束它。"] }
-  ]
-};
+/* ================= 数据（参考 sanguozhi 引导数据） ================= */
+const CHAPTERS = [
+  {id:1,name:'第一章 · 黄巾之乱',desc:'天下大乱，群雄并起'},
+  {id:2,name:'第二章 · 讨伐董卓',desc:'关东联军，共讨国贼'},
+  {id:3,name:'第三章 · 群雄逐鹿',desc:'官渡鏖战，三分天下'},
+  {id:4,name:'第四章 · 赤壁烽火',desc:'火烧赤壁，鼎足而立'},
+];
+const EPISODES = [
+  {ep:1,chapter:1,title:'黄巾起义',lines:['苍天已死，黄天当立。','黄巾揭竿，汉室倾颓。']},
+  {ep:2,chapter:1,title:'桃园结义',lines:['不求同年同月生，但求同年同月死。']},
+  {ep:3,chapter:1,title:'讨伐董卓',lines:['关东联军，共讨国贼。']},
+  {ep:4,chapter:1,title:'虎牢关',lines:['三英战吕布，名震天下。']},
+  {ep:5,chapter:1,title:'迁都长安',lines:['焚洛阳，迁长安。']},
+  {ep:6,chapter:1,title:'联盟裂痕',lines:['联军各怀异心，分崩离析。']},
+  {ep:7,chapter:2,title:'兖州之争',lines:['曹操据兖州，收青州兵。']},
+  {ep:8,chapter:2,title:'徐州易主',lines:['陶谦让徐州，刘备领牧。']},
+  {ep:9,chapter:2,title:'衣带诏',lines:['衣带密诏，诛曹兴汉。']},
+  {ep:10,chapter:2,title:'官渡之战',lines:['以少胜多，决战官渡。']},
+  {ep:11,chapter:2,title:'乌巢烧粮',lines:['奇袭乌巢，焚其粮草。']},
+  {ep:12,chapter:2,title:'北方一统',lines:['袁氏覆灭，北方归一。']},
+  {ep:13,chapter:3,title:'三顾茅庐',lines:['三顾茅庐，隆中一对。']},
+  {ep:14,chapter:3,title:'长坂坡',lines:['赵云单骑，七进七出。']},
+  {ep:15,chapter:3,title:'舌战群儒',lines:['诸葛亮舌战江东群儒。']},
+  {ep:16,chapter:3,title:'草船借箭',lines:['雾夜草船，借箭十万。']},
+  {ep:17,chapter:3,title:'苦肉计',lines:['周瑜打黄盖，一个愿打一个愿挨。']},
+  {ep:18,chapter:3,title:'火烧赤壁',lines:['东风起，火烧曹营。']},
+  {ep:19,chapter:3,title:'华容道',lines:['关云长义释曹操。']},
+  {ep:20,chapter:3,title:'汉中争夺',lines:['定军山斩夏侯，取汉中。']},
+  {ep:21,chapter:4,title:'襄樊之战',lines:['水淹七军，威震华夏。']},
+  {ep:22,chapter:4,title:'夷陵之战',lines:['火烧连营，陆逊破蜀。']},
+  {ep:23,chapter:4,title:'白帝托孤',lines:['白帝城托孤，鞠躬尽瘁。']},
+  {ep:24,chapter:4,title:'九品中正',lines:['九品中正，门阀渐起。']},
+];
+const TUTORIAL_STEPS = [
+  {id:'welcome',target:null,title:'序章 · 天下大乱',text:'黄巾起义，汉室倾颓。先看完开场，再选择你要效忠的阵营。',action:'intro'},
+  {id:'hall',target:'#cityCanvas',title:'城池是根本',text:'这里是你的主城。升级主城能解锁更多建筑与玩法。',action:'highlightHall'},
+  {id:'build',target:'#btnBuild',title:'营建司',text:'「建造」里升级农田、伐木场、兵营。资源是争霸天下的基础。',action:'highlightBuild'},
+  {id:'gacha',target:'#btnGacha',title:'招贤纳士',text:'用求贤令招募三国名将，武将提供全军加成。',action:'highlightGacha'},
+  {id:'world',target:'#btnWorld',title:'前往世界',text:'点「世界」进入大地图，有资源点、黄巾贼、名将祠和敌方城池。',action:'highlightWorld'},
+  {id:'gather',target:'#worldCanvas',title:'派兵采集',text:'点击资源点 → 选兵种与数量 → 派出采集，满载后自动返程。',action:'highlightNode'},
+  {id:'tech',target:'#btnTech',title:'兵法科技',text:'书院研究兵法，提升全军实力与资源产出。',action:'highlightTech'},
+  {id:'theater',target:'#btnTheater',title:'三国剧场',text:'打仗与升城会解锁短剧。来剧场看剧领奖，也能开「大屏」连续播放。',action:'highlightTheater'},
+  {id:'done',target:null,title:'开始你的争霸之路',text:'主线战役会引导你推进章节。祝你早日一统天下。',action:'finish'},
+];
+const vurl = ep => 'videos/ep' + String(ep).padStart(2,'0') + '.mp4';
+const purl = ep => 'posters/ep' + String(ep).padStart(2,'0') + '.jpg';
+const epInfo = ep => EPISODES.find(e=>e.ep===ep);
 
-/* ================= 等比缩放手机画布 ================= */
-const phone = document.getElementById('phone');
+/* ================= 元素 / 状态 ================= */
+const $ = id => document.getElementById(id);
+const phone=$('phone'), intro=$('intro'), introV=$('introV'), introBar=$('introBar');
+const tutorial=$('tutorial'), tutMask=$('tutMask'), tutRing=$('tutRing');
+const theater=$('theater'), thTabs=$('thTabs'), thGrid=$('thGrid'), thSub=$('thSub');
+const player=$('player'), video=$('video'), videoErr=$('videoErr'), subtitle=$('subtitle'), srcTag=$('srcTag');
+const pTitle=$('pTitle'), pStatus=$('pStatus'), pBar=$('pBar'), soundPill=$('soundPill');
+const rotateTip=$('rotateTip');
+
+let mode='intro', tutStep=0, tutRunning=false;
+let curEp=1, playing=false, watchSec=0, lastT=0, tick=null;
+let bigScreen=false, continuous=false, curChapter=1;
+
+/* ================= 等比缩放 ================= */
 function fit(){
-  if (document.body.classList.contains('bigscreen')) { phone.style.transform=''; return; }
-  const s = Math.min(window.innerWidth/720, window.innerHeight/1280);
-  phone.style.transform = `scale(${s})`;
+  if(document.body.classList.contains('bigscreen')){ phone.style.transform=''; return; }
+  const s=Math.min(window.innerWidth/720, window.innerHeight/1280);
+  phone.style.transform=`scale(${s})`;
 }
 window.addEventListener('resize', fit); fit();
 
-/* ================= 元素 ================= */
-const $ = id => document.getElementById(id);
-const player = $('player'), video = $('video'), videoErr = $('videoErr');
-const pTitle=$('pTitle'), pStatus=$('pStatus'), pBar=$('pBar'), subtitle=$('subtitle');
-const chapterList=$('chapterList'), rotateTip=$('rotateTip');
-
-let mode='chapter', guideIndex=0, curChapter=null, watchSec=0, lastT=0, playing=false;
-let sources=[], srcIndex=0, bigScreen=false, tick=null;
-
-/* ================= 播放核心 ================= */
-function setStatus(s){ pStatus.textContent = s; }
-
-function playSource(url){
-  sources=[url, ...CONFIG.videoSources.fallback.filter(u=>u!==url)];
-  srcIndex=0; watchSec=0; lastT=0; videoErr.style.display='none';
-  loadSrc();
+/* ================= 开场短剧 ================= */
+function startIntro(){
+  mode='intro';
+  intro.classList.remove('hidden');
+  introV.src=vurl(1); introV.muted=true; introV.currentTime=0;
+  introV.play().catch(()=>{});
+  soundPill.style.display='flex';
+  bigScreen=true; document.body.classList.add('bigscreen');
+  requestFs(intro);
 }
-function loadSrc(){
-  const url=sources[srcIndex];
-  if(!url){ videoErr.style.display='flex'; return; }
-  video.src=url; video.load();
-  video.play().catch(()=>{ /* 自动播放可能被拦截，等用户点播放 */ });
-  setStatus('加载中…');
-}
-video.addEventListener('error', ()=>{
-  srcIndex++;
-  if(srcIndex<sources.length){ setStatus(`源异常，切换备源 ${srcIndex}/${sources.length-1}`); loadSrc(); }
-  else { videoErr.style.display='flex'; setStatus('视频源不可用'); }
+introV.addEventListener('timeupdate',()=>{
+  if(introV.duration) introBar.style.width=(introV.currentTime/introV.duration*100)+'%';
 });
-video.addEventListener('playing', ()=>{ playing=true; $('bPlay').textContent='暂停'; setStatus('播放中'); });
-video.addEventListener('pause', ()=>{ playing=false; $('bPlay').textContent='播放'; });
-video.addEventListener('ended', ()=>{ onEnded(); });
-video.addEventListener('loadedmetadata', ()=>{ updateProgress(); });
+introV.addEventListener('ended',()=>{ endIntro(); });
+$('introSkip').onclick=endIntro;
+$('introGo').onclick=endIntro;
+soundPill.onclick=()=>{
+  soundPill.style.display='none';
+  introV.muted=false; introV.volume=1; introV.play().catch(()=>{});
+  requestFs(intro);
+};
+function endIntro(){
+  introV.pause();
+  intro.classList.add('hidden');
+  soundPill.style.display='none';
+  if(bigScreen) exitBigScreen();
+  startTutorial();
+}
 
-function updateProgress(){
-  const d = video.duration || (mode==='chapter'?curChapter?.duration:0) || 1;
-  const t = video.currentTime || 0;
-  pBar.style.width = Math.min(100, t/d*100) + '%';
-  // 字幕：按时间均分轮播
-  const lines = mode==='guide' ? [CONFIG.guide.pages[guideIndex].subtitle] : (curChapter?.lines||[]);
-  if(lines.length){
-    const idx = Math.min(lines.length-1, Math.floor(t/d*lines.length));
-    subtitle.textContent = lines[idx];
+/* ================= 新手引导（聚光灯） ================= */
+function startTutorial(){
+  if(localStorage.getItem('sg_tutorial_done')==='1'){ mode='game'; return; }
+  tutRunning=true; mode='tutorial'; tutStep=1;
+  tutorial.classList.add('on');
+  paintStep(tutStep);
+}
+function rectOf(sel){
+  const n=sel?document.querySelector(sel):null; if(!n) return null;
+  const r=n.getBoundingClientRect(); if(r.width<2||r.height<2) return null; return r;
+}
+function paintStep(i){
+  const step=TUTORIAL_STEPS[i]; if(!step) return finishTutorial(false);
+  tutorial.querySelectorAll('.tut-card,.tut-skip,.tut-finger').forEach(e=>e.remove());
+  const rect=rectOf(step.target); const pad=10;
+  const card=document.createElement('div'); card.className='tut-card';
+  card.innerHTML=`<div class="tut-step">${i+1} / ${TUTORIAL_STEPS.length}　新手引导</div>
+    <h4>${step.title}</h4><p>${step.text}</p>
+    <div class="tut-acts">
+      <button class="btn ghost" id="tutPrev">上一步</button>
+      <button class="btn" id="tutNext">${i===TUTORIAL_STEPS.length-1?'开始游戏':'下一步'}</button>
+    </div>`;
+  const skip=document.createElement('button'); skip.className='tut-skip'; skip.textContent='跳过引导';
+  tutorial.appendChild(skip); tutorial.appendChild(card);
+
+  if(rect){
+    const x=rect.left-pad,y=rect.top-pad,w=rect.width+pad*2,h=rect.height+pad*2;
+    tutRing.classList.add('on');
+    tutRing.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+    tutMask.style.clipPath=`polygon(0 0,100% 0,100% 100%,0 100%,0 0,${x}px ${y}px,${x}px ${y+h}px,${x+w}px ${y+h}px,${x+w}px ${y}px,${x}px ${y}px)`;
+    const below=rect.top<window.innerHeight*0.45;
+    card.style.top=below?'auto':'120px'; card.style.bottom=below?'120px':'auto';
+    if(step.action.startsWith('highlight')){
+      const f=document.createElement('div'); f.className='tut-finger'; f.textContent='👆';
+      f.style.left=(rect.left+rect.width/2-18)+'px'; f.style.top=(rect.top+rect.height/2-20)+'px';
+      tutorial.appendChild(f);
+    }
+  } else {
+    tutRing.classList.remove('on'); tutMask.style.clipPath='none';
+    card.style.top='auto'; card.style.bottom='160px';
   }
+  skip.onclick=()=>finishTutorial(true);
+  card.querySelector('#tutPrev').onclick=()=>{ if(i>0){tutStep=i-1;paintStep(tutStep);} };
+  card.querySelector('#tutNext').onclick=()=>{
+    if(i>=TUTORIAL_STEPS.length-1) return finishTutorial(false);
+    tutStep=i+1; paintStep(tutStep);
+  };
+}
+function finishTutorial(skipped){
+  tutRunning=false; tutorial.classList.remove('on');
+  tutorial.innerHTML='<div id="tutMask"></div><div id="tutRing"></div>';
+  localStorage.setItem('sg_tutorial_done','1');
+  mode='game';
+  if(!skipped) toast('引导完成，主线任务已开启');
+}
+
+/* ================= 三国剧场 ================= */
+function openTheater(ch){
+  mode='theater'; curChapter=ch||1;
+  theater.classList.remove('hidden');
+  thSub.textContent=`${CHAPTERS.length} 章 · ${EPISODES.length} 集 · 公有领域`;
+  renderTabs(); renderGrid(curChapter);
+}
+function renderTabs(){
+  thTabs.innerHTML='';
+  CHAPTERS.forEach(c=>{
+    const t=document.createElement('div');
+    t.className='th-tab'+(c.id===curChapter?' on':''); t.textContent=c.name;
+    t.onclick=()=>{ curChapter=c.id; renderTabs(); renderGrid(c.id); };
+    thTabs.appendChild(t);
+  });
+}
+function renderGrid(ch){
+  thGrid.innerHTML='';
+  EPISODES.filter(e=>e.chapter===ch).forEach(e=>{
+    const c=document.createElement('div'); c.className='ep-card';
+    c.innerHTML=`<span class="badge">EP ${String(e.ep).padStart(2,'0')}</span>
+      <img class="cover" loading="lazy" src="${purl(e.ep)}" onerror="this.style.background='#0a141c'">
+      <div class="meta"><div class="ep-no">第 ${e.ep} 集</div><div class="ep-ti">${e.title}</div></div>`;
+    c.onclick=()=>{ playEpisode(e.ep, false); };
+    thGrid.appendChild(c);
+  });
+}
+$('thClose').onclick=()=>{ theater.classList.add('hidden'); mode='game'; };
+
+/* ================= 播放器（大屏连续） ================= */
+function playEpisode(ep, cont){
+  mode='player'; continuous=!!cont; curEp=ep;
+  theater.classList.add('hidden'); player.classList.remove('hidden');
+  const info=epInfo(ep);
+  pTitle.textContent=`第 ${ep} 集 · ${info.title}`;
+  srcTag.textContent='公有领域 · 中国通史/三国的星空';
+  videoErr.style.display='none';
+  video.src=vurl(ep); video.load();
+  video.play().catch(()=>{});
+  setStatus('加载中…');
+  watchSec=0; lastT=performance.now();
+  if(tick) clearInterval(tick);
+  tick=setInterval(loop,200);
+  updateProgress();
 }
 function loop(){
   if(!playing) return;
-  const now = performance.now();
-  watchSec += (now-lastT)/1000; lastT = now;
+  const now=performance.now(); watchSec+=(now-lastT)/1000; lastT=now;
   updateProgress();
 }
-function startLoop(){ lastT=performance.now(); if(tick) clearInterval(tick); tick=setInterval(loop,200); }
-
-function onEnded(){
-  playing=false;
-  if(mode==='guide'){ nextGuide(); }
-  else { finishChapter(); }
-}
-
-/* ================= 引导 ================= */
-function openGuide(){
-  mode='guide'; guideIndex=0;
-  showPlayer(); renderGuide(); playSource(CONFIG.guide.pages[0].video); startLoop();
-}
-function renderGuide(){
-  const p=CONFIG.guide.pages[guideIndex];
-  pTitle.textContent = `${p.title}  (${guideIndex+1}/${CONFIG.guide.pages.length})`;
-  setStatus(p.hint);
-  $('bSkip').textContent='跳过引导';
-  chapterList.innerHTML='';
-}
-function nextGuide(){
-  if(guideIndex+1 >= CONFIG.guide.pages.length){ closePlayer(); toast('引导完成！'); return; }
-  guideIndex++; renderGuide(); playSource(CONFIG.guide.pages[guideIndex].video);
-}
-
-/* ================= 章节 ================= */
-function openChapters(){
-  mode='chapter';
-  if(!curChapter) curChapter=CONFIG.chapters[0];
-  showPlayer(); renderChapters(); playChapter(curChapter);
-}
-function renderChapters(){
-  pTitle.textContent = curChapter?.title || '短剧章节';
-  setStatus('选择章节开始播放');
-  $('bSkip').textContent='章节列表';
-  chapterList.innerHTML='';
-  CONFIG.chapters.forEach((c,i)=>{
-    const d=document.createElement('div');
-    d.className='chapter-item'+(c.dramaId===curChapter?.dramaId?' active':'');
-    d.innerHTML=`<b>${i+1}. ${c.title}</b><span>时长 ${c.duration}s · ${c.lines[0]||''}</span>`;
-    d.onclick=()=>{ curChapter=c; renderChapters(); playChapter(c); };
-    chapterList.appendChild(d);
-  });
-}
-function playChapter(c){
-  pTitle.textContent=c.title; setStatus('加载中…');
-  playSource(c.video); startLoop();
-  // 真实服务端可调用 drama.watch 取权威地址；此处离线直接播放本地配置
-  // fetch(...) / ws.send({name:'drama.watch'}) —— 预览环境省略
-}
-function finishChapter(){
-  const dur = curChapter.duration||1;
-  if(watchSec < dur*0.8){
-    setStatus(`观看时长不足（${watchSec.toFixed(0)}/${dur}s），完整观看可领奖`);
-    return;
+function updateProgress(){
+  const d=video.duration||26, t=video.currentTime||0;
+  pBar.style.width=Math.min(100,t/d*100)+'%';
+  const info=epInfo(curEp); const lines=info?info.lines:[];
+  if(lines.length){
+    const idx=Math.min(lines.length-1, Math.floor(t/d*lines.length));
+    subtitle.textContent=lines[idx];
   }
-  setStatus('领奖成功！（本地演示：+维度能量 / 抽卡券）');
-  // 真实环境：ws.send({name:'drama.finish', msg:{dramaId, watchDuration:Math.round(watchSec)}})
 }
+video.addEventListener('playing',()=>{ playing=true; $('bPlay').textContent='暂停'; setStatus('播放中'); });
+video.addEventListener('pause',()=>{ playing=false; $('bPlay').textContent='播放'; });
+video.addEventListener('loadedmetadata',updateProgress);
+video.addEventListener('error',()=>{ videoErr.style.display='flex'; setStatus('视频源不可用'); });
+video.addEventListener('ended',()=>{
+  playing=false;
+  if(continuous && curEp<EPISODES.length){ playEpisode(curEp+1,true); toast('连续播放 · 下一集'); }
+  else { setStatus('播放完成，领奖（本地演示）'); }
+});
+function setStatus(s){ pStatus.textContent=s; }
 
-/* ================= 播放器显隐 / 大屏 ================= */
-function showPlayer(){
-  $('game').classList.add('hidden');
-  player.classList.remove('hidden');
-  document.body.classList.remove('bigscreen'); bigScreen=false; $('bBig').textContent='大屏';
-  rotateTip.style.display='none'; fit();
-}
-function closePlayer(){
-  if(tick){clearInterval(tick);tick=null;}
-  video.pause(); video.removeAttribute('src'); video.load();
-  player.classList.add('hidden'); $('game').classList.remove('hidden');
-  exitBigScreen(); fit();
-}
+$('bPlay').onclick=()=>{ if(video.paused) video.play(); else video.pause(); };
+$('bBack').onclick=()=>{ video.currentTime=Math.max(0,video.currentTime-10); };
+$('bFwd').onclick=()=>{ video.currentTime=Math.min(video.duration||26,video.currentTime+10); };
+$('bNext').onclick=()=>{ if(curEp<EPISODES.length) playEpisode(curEp+1,continuous); };
+$('bBig').onclick=toggleBigScreen;
+$('bClose').onclick=()=>{ player.classList.add('hidden'); if(tick){clearInterval(tick);tick=null;} video.pause(); openTheater(epInfo(curEp).chapter); };
+
+/* ================= 大屏 ================= */
 function toggleBigScreen(){
   bigScreen=!bigScreen;
-  document.body.classList.toggle('bigscreen', bigScreen);
-  $('bBig').textContent = bigScreen?'退出大屏':'大屏';
-  if(bigScreen){
-    requestFs($('player'));   // 全屏容器，保留自定义 UI
-    rotateTip.style.display = (window.innerHeight>window.innerWidth)?'flex':'none';
-  } else { exitBigScreen(); }
+  document.body.classList.toggle('bigscreen',bigScreen);
+  $('bBig').textContent=bigScreen?'退出大屏':'大屏';
+  if(bigScreen){ requestFs(player); rotateTip.style.display=(window.innerHeight>window.innerWidth)?'flex':'none'; }
+  else exitBigScreen();
   fit();
 }
 function exitBigScreen(){
@@ -328,72 +461,33 @@ function exitBigScreen(){
   if(document.fullscreenElement){ document.exitFullscreen().catch(()=>{}); }
   rotateTip.style.display='none';
 }
-/** 请求全屏：优先容器，保留字幕/控制条 */
-function requestFs(el){
-  if(!el || !el.requestFullscreen) return;
-  el.requestFullscreen().catch(()=>{});
-}
+function requestFs(el){ if(el&&el.requestFullscreen){ el.requestFullscreen().catch(()=>{}); } }
 
-/* ================= 默认进入：大屏引导 ================= */
-/** 默认即进入引导大屏（浏览器禁未静音自动播放，故先静音自动播，点击胶囊开启声音+全屏） */
-function bootGuideBigScreen(){
-  openGuide();                       // 打开引导播放器（内部会复位大屏）
-  bigScreen = true;
-  document.body.classList.add('bigscreen');
-  $('bBig').textContent = '退出大屏';
-  rotateTip.style.display = (window.innerHeight > window.innerWidth) ? 'flex' : 'none';
-  video.muted = true;                // 静音自动播放以绕过策略
-  video.play().catch(()=>{});
-  fit();
-}
-/** 点击胶囊：开启声音 + 尝试全屏（全屏容器，保留自定义 UI） */
-function enableSoundFullscreen(){
-  const gate = $('introGate'); if(gate) gate.classList.add('hidden');
-  video.muted = false; video.volume = 1;
-  video.play().catch(()=>{});
-  requestFs($('player'));
-  bigScreen = true;
-  document.body.classList.add('bigscreen');
-  $('bBig').textContent = '退出大屏';
-  rotateTip.style.display = (window.innerHeight > window.innerWidth) ? 'flex' : 'none';
-  fit();
-}
-const igEnter = $('igEnter');
-if(igEnter) igEnter.onclick = enableSoundFullscreen;
+/* ================= 入口绑定 ================= */
+$('btnTheater').onclick=()=>openTheater(1);
+$('btnBuild').onclick=()=>toast('建造（演示）');
+$('btnGacha').onclick=()=>toast('招贤（演示）');
+$('btnWorld').onclick=()=>toast('世界地图（演示）');
+$('btnTech').onclick=()=>toast('兵法科技（演示）');
 
-/* ================= 控件 ================= */
-$('btnGuide').onclick = openGuide;
-$('btnChapters').onclick = openChapters;
-$('bPlay').onclick = ()=>{ if(video.paused){ video.play(); } else { video.pause(); } };
-$('bBack').onclick = ()=>{ video.currentTime = Math.max(0, video.currentTime-10); };
-$('bFwd').onclick = ()=>{ video.currentTime = Math.min(video.duration||0, video.currentTime+10); };
-$('bBig').onclick = toggleBigScreen;
-$('bClose').onclick = closePlayer;
-$('bSkip').onclick = ()=>{ if(mode==='guide') closePlayer(); else renderChapters(); };
-video.addEventListener('click', ()=>{ if(video.paused) video.play(); else video.pause(); });
-
-/* ================= toast ================= */
 function toast(msg){
-  const t=document.createElement('div');
-  t.textContent=msg;
-  t.style.cssText='position:absolute;left:50%;top:16%;transform:translateX(-50%);background:#0a141ce6;color:#F5C542;'+
-    'padding:16px 32px;border-radius:12px;font-size:24px;font-weight:700;z-index:99;pointer-events:none;transition:opacity .4s';
+  const t=document.createElement('div'); t.className='toast'; t.textContent=msg;
   phone.appendChild(t);
-  setTimeout(()=>{t.style.opacity='0';},1400);
-  setTimeout(()=>{t.remove();},1900);
+  setTimeout(()=>{t.style.opacity='0';},1400); setTimeout(()=>{t.remove();},1900);
 }
 
-/* 供自动化测试访问 */
-window.__DRAMA__ = {
-  openGuide, openChapters, toggleBigScreen, closePlayer, bootGuideBigScreen, enableSoundFullscreen,
-  get state(){ return { mode, guideIndex, chapter:curChapter?.dramaId, playing, watchSec, bigScreen,
-    videoSrc: video.currentSrc||video.src, subtitle: subtitle.textContent }; },
-  CONFIG
+/* ================= 测试接口 ================= */
+window.__GUIDE__={
+  startIntro, endIntro, startTutorial, openTheater, playEpisode, toggleBigScreen,
+  paintStep, finishTutorial,
+  get state(){ return { mode, tutStep, tutRunning, curEp, playing, watchSec, bigScreen, continuous,
+    videoSrc: video.currentSrc||video.src, subtitle: subtitle.textContent,
+    chapters: CHAPTERS.length, episodes: EPISODES.length }; },
+  DATA:{CHAPTERS,EPISODES,TUTORIAL_STEPS}
 };
 
-/* ================= 启动：默认进入引导大屏 ================= */
-window.addEventListener('load', bootGuideBigScreen);
-
+/* ================= 启动：默认进入引导短剧大屏 ================= */
+window.addEventListener('load', ()=>{ startIntro(); });
 </script>
 </body>
 </html>
