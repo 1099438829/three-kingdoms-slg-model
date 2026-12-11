@@ -1,10 +1,10 @@
 /**
- * RokMain.ts —— 万国觉醒 1:1 对应可玩场景（2D Sprite 管线，无3D）
- * 世界地图：无缝草地+装饰、资源点(采)/野蛮人(打)/关卡/圣坛/联盟旗帜(建)/敌方领主城(攻城夺资源)
+ * RokMain.ts —— 三国 SLG 可玩场景（群雄争霸）（2D Sprite 管线，无3D）
+ * 世界地图：无缝草地+装饰、资源点(采)/黄巾军(打)/关隘/名将祠/势力旗帜(建)/敌方主公城(攻城夺资源)
  * 主城：等距建筑九宫格、升级/征兵/治疗
  * HUD：左上头像+5资源+战力、右中功能钮、左下锤子+行军队列、底中聊天、右下小地图+城/世界切换
  * 自由行军：点击目标→部队沿直线连续移动→采集/战斗/返回；行军线流动箭头
- * 战斗：兵种克制（骑兵>步兵>弓兵>骑兵；攻城车克城+30%）、真实战损入医院（兵营治疗/自动恢复）
+ * 战斗：兵种克制（骑兵>步兵>弓兵>骑兵；冲车克城+30%）、真实战损入伤兵营（兵营治疗/自动恢复）
  */
 import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
 import Rok3D from './Rok3D';
@@ -18,11 +18,11 @@ interface MapObj { id: string; kind: string; node: Node; x: number; y: number; l
 interface March { id: number; unit: Node; line: Graphics; from: Vec2; to: Vec2; t: number; dur: number; target: MapObj | null; action: string; returning: boolean; troops: number; gathered: number; loadCap: number; gatherRate: number; gathering: boolean; prog: Node | null; cart: Node | null; }
 interface BuildJob { kind: string; name: string; targetLevel: number; endAt: number; }
 interface TrainJob { count: number; endAt: number; }
-// ROK 1:1 采集：每兵负载（攻城车>步兵>弓兵>骑兵），与兵种等级无关的基础排序
-const LOAD_PER_TROOP: Record<string, number> = { '步兵': 12, '弓兵': 10, '骑兵': 8, '攻城车': 15 };
-// ROK 基础采集速率：每小时采集量只与采集速度%有关（与部队规模/资源点等级无关）
+// 三国 采集：每兵负载（冲车>步兵>弓兵>骑兵），与兵种等级无关的基础排序
+const LOAD_PER_TROOP: Record<string, number> = { '步兵': 12, '弓兵': 10, '骑兵': 8, '冲车': 15 };
+// 三国 基础采集速率：每小时采集量只与采集速度%有关（与部队规模/资源点等级无关）
 const BASE_GATHER_PER_SEC = 400 / 60; // ≈6.67 资源/秒/部队（无加成）
-// ROK 资源点储量梯度：金矿 Lv6=336000（权威锚点），每级约×2；农田/木材/石料略高于金矿
+// 三国 资源点储量梯度：金矿 Lv6=336000（权威锚点），每级约×2；农田/木材/石料略高于金矿
 function resAmount(resType: string, level: number): number {
     const base = resType === 'gold' ? 10500 : 12000;
     return Math.round(base * Math.pow(2, level - 1));
@@ -35,12 +35,12 @@ export default class RokMain extends Component {
     power = 12500;
     troops = 3000;
     vip = 6;
-    unionName = '维度觉醒';
-    // 积分/武将/兵种（万国觉醒风格）
+    unionName = '三国霸业';
+    // 积分/武将/兵种（三国风格）
     points = 0;
     pointsLabel: Label = null;
     troopType = '步兵';
-    troopTypes = ['步兵', '弓兵', '骑兵', '攻城车'];
+    troopTypes = ['步兵', '弓兵', '骑兵', '冲车'];
     generals = [
         { id: 'iron', name: '铁卫·罗恩', type: '步兵', star: 3, skill: '重甲壁垒：防御+8%', power: 2500, on: true, hex: '#4A6FA5', lv: 1 },
         { id: 'archer', name: '神射·艾琳', type: '弓兵', star: 2, skill: '疾风之矢：攻击+6%', power: 1800, on: false, hex: '#5A8A3C', lv: 1 },
@@ -51,11 +51,11 @@ export default class RokMain extends Component {
     materials = { iron: 0, leather: 0, oak: 0, crystal: 0 };
     speedups = 0;
     forgeLevel = 0;
-    // 医院/伤兵（万国觉醒：战损入医院，随时间恢复）
+    // 伤兵营/伤兵（三国：战损入伤兵营，随时间恢复）
     hospital = 0; hospitalCap = 2000;
     // 采集进度 UI 节流
     _lastGatherUi = 0;
-    // ===== 抽奖/英雄养成/战斗报告/主线任务 =====
+    // ===== 招募/英雄养成/战斗报告/主线任务 =====
     gachaCount = 0;          // 累计招募次数
     gachaPity = 0;           // 保底计数（10抽必出英雄）
     heroShards: Record<string, number> = {};   // 英雄碎片（升级/升星）
@@ -69,25 +69,25 @@ export default class RokMain extends Component {
     mainChapters = [
         { name: '第一章·觉醒', steps: [
             { type: 'gather', label: '采集资源 ×1', need: 1 },
-            { type: 'fight', label: '击败野蛮人 ×1', need: 1 },
-            { type: 'flag', label: '建造联盟旗帜 ×1', need: 1 },
+            { type: 'fight', label: '击败黄巾军 ×1', need: 1 },
+            { type: 'flag', label: '建造势力旗帜 ×1', need: 1 },
         ], reward: { gem: 200, points: 300, power: 500 } },
         { name: '第二章·征途', steps: [
             { type: 'gather', label: '采集资源 ×3', need: 3 },
-            { type: 'capture', label: '攻破敌方领主城 ×1', need: 1 },
-            { type: 'sanct', label: '占领圣坛 ×1', need: 1 },
+            { type: 'capture', label: '攻破敌方主公城 ×1', need: 1 },
+            { type: 'sanct', label: '占领名将祠 ×1', need: 1 },
         ], reward: { gem: 300, points: 500, power: 800 } },
         { name: '第三章·争锋', steps: [
-            { type: 'fight', label: '击败野蛮人 ×3', need: 3 },
+            { type: 'fight', label: '击败黄巾军 ×3', need: 3 },
             { type: 'gather', label: '采集资源 ×5', need: 5 },
-            { type: 'capture', label: '攻破敌方领主城 ×2', need: 2 },
+            { type: 'capture', label: '攻破敌方主公城 ×2', need: 2 },
         ], reward: { gem: 500, points: 800, power: 1200 } },
     ];
     dailyCounts: Record<string, number> = {};  // 每日任务计数
     dailyClaimed: Record<string, boolean> = {};
     dailyTasks = [
         { id: 'd_gather', label: '采集资源 ×3', need: 3, reward: 50 },
-        { id: 'd_fight', label: '击败野蛮人 ×2', need: 2, reward: 60 },
+        { id: 'd_fight', label: '击败黄巾军 ×2', need: 2, reward: 60 },
         { id: 'd_gacha', label: '招募武将 ×1', need: 1, reward: 40 },
         { id: 'd_build', label: '升级建筑 ×1', need: 1, reward: 70 },
     ];
@@ -142,7 +142,7 @@ export default class RokMain extends Component {
             this.startChat();
             this.schedule(this.production, 5);
             this.schedule(this.refreshQueue, 1);
-            this.log('欢迎来到维度觉醒。点击资源点采集，点击野蛮人攻击。');
+            this.log('欢迎来到三国霸业。点击资源点采集，点击黄巾军攻击。');
             this.node.on(Node.EventType.MOUSE_WHEEL, this.onMouseWheel, this);
             (window as any).__ROK__ = this;
             // 首次进入播放真实短剧引导（已完成则静默跳过）
@@ -251,7 +251,7 @@ export default class RokMain extends Component {
         const ring = this.mk('CityRing', this.mapView, this.cityPos.x, this.cityPos.y-200, 2400, 1200);
         const rg = ring.addComponent(Graphics); rg.strokeColor = new Color().fromHEX('#3AA6FF'); rg.lineWidth = 40;
         rg.ellipse(0, 0, 1200, 500); rg.stroke();
-        this.lab(this.mk('CityName', this.mapView, this.cityPos.x, this.cityPos.y+1100, 2200, 300), '维度觉醒·主城', 180, '#FFFFFF');
+        this.lab(this.mk('CityName', this.mapView, this.cityPos.x, this.cityPos.y+1100, 2200, 300), '襄阳·主城', 180, '#FFFFFF');
         // 资源点
         const resDefs = [
             ['food', 9000, 15000, 2], ['food', 15000, 9000, 3], ['wood', 7000, 10000, 2], ['wood', 17000, 14000, 4],
@@ -259,15 +259,15 @@ export default class RokMain extends Component {
             ['food', 21000, 9000, 5], ['wood', 4000, 6000, 3], ['stone', 22000, 16000, 4], ['gold', 3000, 13000, 5],
         ];
         resDefs.forEach(([t, x, y, lv], i) => this.addObj('map_res_' + t, 'res', x as number, y as number, lv as number, resAmount(t as string, lv as number), { resType: t }));
-        // 野蛮人
+        // 黄巾军
         [[8000, 8000, 1], [16000, 6000, 2], [20000, 13000, 3], [5000, 16000, 2], [13000, 21000, 4], [19000, 20000, 5]].forEach(([x, y, lv]) =>
             this.addObj('map_barbarian', 'barb', x, y, lv, 0));
-        // 关卡/圣坛
+        // 关隘/名将祠
         this.addObj('map_pass', 'pass', 12000, 3000, 1, 0, { name: '关一' });
         this.addObj('map_pass', 'pass', 22000, 12000, 2, 0, { name: '关二' });
         this.addObj('map_sanctuary', 'sanct', 4000, 20000, 1, 0, { name: '丰饶圣所', buff: '采集+10%' });
-        this.addObj('map_sanctuary', 'sanct', 20000, 3000, 2, 0, { name: '征伐圣坛', buff: '攻击+5%' });
-        // 敌方领主城（可攻打，夺资源；iso_hall 复用为城，红色领土圈区分）
+        this.addObj('map_sanctuary', 'sanct', 20000, 3000, 2, 0, { name: '征伐名将祠', buff: '攻击+5%' });
+        // 敌方主公城（可攻打，夺资源；iso_hall 复用为城，红色领土圈区分）
         const enemyDefs: [string, number, number, number, number][] = [
             ['敌方·赤焰堡', 3000, 16000, 5, 8000],
             ['敌方·黑铁城', 20000, 8000, 6, 10000],
@@ -283,7 +283,7 @@ export default class RokMain extends Component {
             this.lab(et, name, 60, '#FFD0D0');
             this.enemyCities.push(o);
         });
-        // 初始联盟旗帜（领土）
+        // 初始势力旗帜（领土）
         this.addFlag(11000, 11000, true);
         // 拖动/缩放
         this.worldRoot.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
@@ -305,7 +305,7 @@ export default class RokMain extends Component {
         const r3 = this.rok3d;
         // 玩家主城（新城堡素材替换扁平3D占位）
         this.spawnCastleSprite(this.cityPos.x, this.cityPos.y, 2000);
-        // 敌方领主城（新城堡素材）
+        // 敌方主公城（新城堡素材）
         this.enemyCities.forEach((o) => this.spawnCastleSprite(o.x, o.y, 1700));
         // 资源点周边植物/农田（对应各资源点位置）
         this.objs.forEach((o) => {
@@ -370,7 +370,7 @@ export default class RokMain extends Component {
         tg.strokeColor = new Color().fromHEX('#2E6FD8'); tg.lineWidth = 30; tg.strokeColor.a = 120; tg.ellipse(0, 0, 1500, 650); tg.stroke();
         const o: MapObj = { id: 'flag' + this.flags.length, kind: 'flag', node: n, x, y, level: 1, amount: 10000 };
         this.flags.push(o); this.objs.push(o);
-        if (!silent) { this.log(`联盟旗帜建成 (${x},${y})，领土扩张。`); this.saveGame(); }
+        if (!silent) { this.log(`势力旗帜建成 (${x},${y})，领土扩张。`); this.saveGame(); }
         return o;
     }
 
@@ -435,17 +435,17 @@ export default class RokMain extends Component {
         this.selPanel.active = true;
         this.animatePanel(this.selPanel);
         const title = this.mk('T', this.selPanel, -120, 60, 300, 36);
-        const names: any = { res: '资源点', barb: '野蛮人', pass: '关卡', sanct: '圣坛', flag: '联盟旗帜', enemy: '敌方领主城' };
+        const names: any = { res: '资源点', barb: '黄巾军', pass: '关隘', sanct: '名将祠', flag: '势力旗帜', enemy: '敌方主公城' };
         let t = names[o.kind] || o.kind;
         if (o.kind === 'res') t = { food: '农田', wood: '伐木场', stone: '石矿床', gold: '金矿床' }[o.data.resType] + ' Lv.' + o.level;
-        if (o.kind === 'barb') t = '野蛮人 Lv.' + o.level;
-        if (o.kind === 'enemy') t = (o.data?.name || '敌方领主城') + ' Lv.' + o.level + (o.data?.captured ? '（已占领）' : '');
+        if (o.kind === 'barb') t = '黄巾军 Lv.' + o.level;
+        if (o.kind === 'enemy') t = (o.data?.name || '敌方主公城') + ' Lv.' + o.level + (o.data?.captured ? '（已占领）' : '');
         if (o.data?.name && o.kind !== 'enemy') t = o.data.name;
         this.lab(title, t, 22, '#F5C542');
         const desc = this.mk('D', this.selPanel, -60, 16, 440, 60);
         let d = '';
         if (o.kind === 'res') {
-            // ROK 1:1：显示等级/储量/出兵上限/预计采集时间/采集加成
+            // 三国：显示等级/储量/出兵上限/预计采集时间/采集加成
             const t = o.data.resType;
             const cap = Math.floor(1000 * (LOAD_PER_TROOP[this.troopType] || 10));
             const gb = this.generalBonus();
@@ -456,8 +456,8 @@ export default class RokMain extends Component {
             const name = { food: '农田', wood: '伐木场', stone: '石矿床', gold: '金矿床' }[t];
             d = `Lv${o.level} ${name} · 储量 ${this.fmt(o.amount)}\n出兵≤1000（${this.troopType}载${LOAD_PER_TROOP[this.troopType] || 10}/兵）· 预计 ${eta}${gb.gather > 0 ? '（采集+' + gb.gather + '%）' : ''}`;
         }
-        if (o.kind === 'barb') d = `击败可获得资源与统帅经验`;
-        if (o.kind === 'pass') d = '联盟占领后开放跨区域行军';
+        if (o.kind === 'barb') d = `击败可获得资源与主公经验`;
+        if (o.kind === 'pass') d = '势力占领后开放跨区域行军';
         if (o.kind === 'sanct') d = `占领增益：${o.data.buff}（同名不叠加）`;
         if (o.kind === 'flag') d = `耐久 ${o.amount} · 领土连通中`;
         if (o.kind === 'enemy') d = o.data?.captured ? '已归我方 · 少量驻军' : `守军 ${o.amount} · 攻城可夺资源（${this.troopType}克制${this.counterBonus('city') > 0 ? '城+30%' : '—'}）`;
@@ -512,7 +512,7 @@ export default class RokMain extends Component {
         const dist = Math.hypot(target.x - this.cityPos.x, target.y - this.cityPos.y);
         const gb = this.generalBonus();
         const speedMul = 1 + (gb.speed / 100) + (this.troopType === '骑兵' ? 0.1 : 0);
-        // ROK 1:1：采集部队负载按兵种（攻城车>步兵>弓兵>骑兵），采集速率只受采集速度%加成
+        // 三国：采集部队负载按兵种（冲车>步兵>弓兵>骑兵），采集速率只受采集速度%加成
         const loadCap = action === 'gather' ? Math.floor(troops * (LOAD_PER_TROOP[this.troopType] || 10)) : 0;
         const gatherRate = action === 'gather' ? BASE_GATHER_PER_SEC * (1 + gb.gather / 100) : 0;
         const m: March = { id: this.marchSeq++, unit, line, from: this.cityPos.clone(), to: v2(target.x, target.y), t: 0, dur: Math.max(1.5, dist / (2200 * speedMul)), target, action, returning: false, troops, gathered: 0, loadCap, gatherRate, gathering: false, prog: null, cart: null };
@@ -539,7 +539,7 @@ export default class RokMain extends Component {
         this.updateTrainJob();
         for (let i = this.marches.length - 1; i >= 0; i--) {
             const m = this.marches[i];
-            // ROK 1:1：驻留采集（gathering=true）时单位停在目标点持续采集，不移动
+            // 三国：驻留采集（gathering=true）时单位停在目标点持续采集，不移动
             if (m.gathering) {
                 if (m.cart) m.cart.setPosition(v3(m.unit.position.x, 0, m.unit.position.y));
                 this.tickGather(m, dt);
@@ -576,7 +576,7 @@ export default class RokMain extends Component {
         this.drawMinimap();
     }
 
-    // ROK 1:1 持续采集：每帧按速率采集，满载或资源点耗尽后自动返回
+    // 三国 持续采集：每帧按速率采集，满载或资源点耗尽后自动返回
     tickGather(m: March, dt: number) {
         const o = m.target;
         if (!o || m.action !== 'gather') return;
@@ -662,7 +662,7 @@ export default class RokMain extends Component {
     arrive(m: March) {
         const o = m.target;
         if (m.action === 'gather' && o) {
-            // ROK 1:1：到达后驻留持续采集（速率只受采集速度%影响），满载/耗尽后自动返回
+            // 三国：到达后驻留持续采集（速率只受采集速度%影响），满载/耗尽后自动返回
             if (o.amount <= 0) {
                 // 资源点已被其他部队采空，直接返回
                 if (o.node) o.node.destroy();
@@ -686,7 +686,7 @@ export default class RokMain extends Component {
             if (o.data?.captured) {
                 this.log(`${o.data?.name || '目标'} 已在我方控制下，无需重复集结。`);
             } else {
-                this.log(`集结占领 ${o.data?.name || '目标'} 成功！联盟增益生效。`);
+                this.log(`集结占领 ${o.data?.name || '目标'} 成功！势力增益生效。`);
                 this.floatText(o.x, o.y, '占领!', '#F5C542');
                 this.power += 500; this.updatePower();
                 this.addPoints(150, '占领');
@@ -698,22 +698,22 @@ export default class RokMain extends Component {
         this.beginReturn(m);
     }
 
-    // 兵种克制：骑兵>步兵>弓兵>骑兵；攻城车克城弱于对兵
+    // 兵种克制：骑兵>步兵>弓兵>骑兵；冲车克城弱于对兵
     counterBonus(defKind: string): number {
-        if (defKind === 'city') return this.troopType === '攻城车' ? 0.30 : this.troopType === '弓兵' ? 0.05 : 0;
+        if (defKind === 'city') return this.troopType === '冲车' ? 0.30 : this.troopType === '弓兵' ? 0.05 : 0;
         if (defKind === 'barb') return 0;
         const m: Record<string, Record<string, number>> = { '步兵': { '弓兵': 0.15 }, '弓兵': { '骑兵': 0.15 }, '骑兵': { '步兵': 0.15 } };
         return (m[this.troopType] && m[this.troopType][defKind]) || 0;
     }
 
-    // 战损：按比例扣兵，伤兵入医院（容量内），超容阵亡；剩余 m.troops 在 finishMarch 返回
+    // 战损：按比例扣兵，伤兵入伤兵营（容量内），超容阵亡；剩余 m.troops 在 finishMarch 返回
     applyBattleLoss(m: March, pct: number): number {
         const loss = Math.min(m.troops, Math.floor(m.troops * pct));
         const wounded = Math.min(this.hospitalCap - this.hospital, loss);
         this.hospital += wounded;
         const dead = loss - wounded;
         m.troops -= loss;
-        if (wounded > 0) this.log(`伤兵+${wounded}（医院 ${this.hospital}/${this.hospitalCap}）`);
+        if (wounded > 0) this.log(`伤兵+${wounded}（伤兵营 ${this.hospital}/${this.hospitalCap}）`);
         if (dead > 0) this.log(`阵亡 ${dead}`);
         return loss;
     }
@@ -734,7 +734,7 @@ export default class RokMain extends Component {
             }, 1.0);
         };
         if (o.kind === 'enemy') {
-            // 敌方领主城：守军 o.amount 防御，城级加成
+            // 敌方主公城：守军 o.amount 防御，城级加成
             const defPow = o.amount * (1 + o.level * 0.10);
             const win = atkPow > defPow;
             if (win) {
@@ -746,14 +746,14 @@ export default class RokMain extends Component {
                 o.amount = Math.max(0, o.amount - Math.floor(m.troops * 1.1));
                 this.log(`攻破${o.data.name}！夺 ${loot}食物 +${Math.floor(loot/2)}金币，战力+${o.level*400}`);
                 this.floatText(o.x, o.y, '攻城胜利!', '#5CD97A');
-                queueReport({ title: '攻城胜利', win: true, lines: [`目标：${o.data.name} Lv${o.level}`, `战果：${loot}食物 / ${Math.floor(loot/2)}金币 / ${Math.floor(loot/3)}木材`, `战损：${loss} 兵力（医院收治）`, `战力 +${o.level*400} · 积分 +${o.level*100}`] });
+                queueReport({ title: '攻城胜利', win: true, lines: [`目标：${o.data.name} Lv${o.level}`, `战果：${loot}食物 / ${Math.floor(loot/2)}金币 / ${Math.floor(loot/3)}木材`, `战损：${loss} 兵力（伤兵营收治）`, `战力 +${o.level*400} · 积分 +${o.level*100}`] });
                 if (o.amount <= 0) this.captureEnemyCity(o);
             } else {
                 const loss = this.applyBattleLoss(m, 0.30);
                 o.amount = Math.max(0, o.amount - Math.floor(m.troops * 0.3));
                 this.log(`攻城失败，${o.data.name}守军仍 ${o.amount}。`);
                 this.floatText(o.x, o.y, '攻城失败', '#E85C5C');
-                queueReport({ title: '攻城失败', win: false, lines: [`目标：${o.data.name} Lv${o.level}`, `结果：未能攻破，守军仍 ${o.amount}`, `战损：${loss} 兵力（医院收治）`] });
+                queueReport({ title: '攻城失败', win: false, lines: [`目标：${o.data.name} Lv${o.level}`, `结果：未能攻破，守军仍 ${o.amount}`, `战损：${loss} 兵力（伤兵营收治）`] });
             }
         } else {
             const defNeed = o.level * 800;
@@ -764,9 +764,9 @@ export default class RokMain extends Component {
                 this.power += o.level * 200;
                 this.addPoints(o.level * 60, '战斗');
                 const loss = this.applyBattleLoss(m, 0.05);
-                this.log(`击败野蛮人Lv.${o.level}！+${reward}食物 +${Math.floor(reward/2)}金币，战力+${o.level*200}`);
+                this.log(`击败黄巾军Lv.${o.level}！+${reward}食物 +${Math.floor(reward/2)}金币，战力+${o.level*200}`);
                 this.floatText(o.x, o.y, '胜利!', '#5CD97A');
-                queueReport({ title: '战斗胜利', win: true, lines: [`目标：野蛮人 Lv${o.level}`, `战果：${reward}食物 / ${Math.floor(reward/2)}金币`, `战损：${loss} 兵力（医院收治）`, `战力 +${o.level*200} · 积分 +${o.level*60}`] });
+                queueReport({ title: '战斗胜利', win: true, lines: [`目标：黄巾军 Lv${o.level}`, `战果：${reward}食物 / ${Math.floor(reward/2)}金币`, `战损：${loss} 兵力（伤兵营收治）`, `战力 +${o.level*200} · 积分 +${o.level*60}`] });
                 this.advanceMain('fight');
                 this.dailyCounts['d_fight'] = (this.dailyCounts['d_fight'] || 0) + 1;
                 o.node.destroy(); this.objs = this.objs.filter(x => x !== o);
@@ -774,7 +774,7 @@ export default class RokMain extends Component {
                 const loss = this.applyBattleLoss(m, 0.25);
                 this.log('攻击失败，部队受损。');
                 this.floatText(o.x, o.y, '失败', '#E85C5C');
-                queueReport({ title: '战斗失败', win: false, lines: [`目标：野蛮人 Lv${o.level}`, `结果：未能击败`, `战损：${loss} 兵力（医院收治）`] });
+                queueReport({ title: '战斗失败', win: false, lines: [`目标：黄巾军 Lv${o.level}`, `结果：未能击败`, `战损：${loss} 兵力（伤兵营收治）`] });
             }
         }
         this.saveGame();
@@ -843,7 +843,7 @@ export default class RokMain extends Component {
         const defs: [string, number, number, string][] = [
             ['iso_hall', 0, 220, '主城'], ['iso_farm', -220, 60, '农田'], ['iso_lumber', 220, 60, '伐木场'],
             ['iso_quarry', -220, -180, '采石场'], ['iso_gold', 220, -180, '金矿'], ['iso_barracks', 0, -20, '兵营'],
-            ['iso_forge', -110, -300, '铁匠铺'], ['iso_academy', 110, -300, '学院'], ['iso_alliance', 0, -390, '联盟中心'],
+            ['iso_forge', -110, -300, '铁匠铺'], ['iso_academy', 110, -300, '学院'], ['iso_alliance', 0, -390, '议事堂'],
         ];
         defs.forEach(([spr, x, y, name]) => {
             const b = this.mk(name, this.cityRoot, x, y, 170, 170);
@@ -886,19 +886,19 @@ export default class RokMain extends Component {
             const remain = this.trainJob ? this.formatDuration((this.trainJob.endAt - Date.now()) / 1000) : '空闲';
             mkBtn('Tr', -170, -62, this.trainJob ? '征兵中' : '征兵 500', '#C43A2A', () => { if (this.startTraining()) this.openBuilding(b); }, !this.trainJob && this.res.food >= 1000 && this.troops < this.troopCap());
             mkBtn('Heal', 0, -62, '治疗 200', '#3B6F9C', () => {
-                if (this.hospital <= 0) { this.log(`医院无伤兵（${this.hospital}/${this.hospitalCap}）。`); return; }
+                if (this.hospital <= 0) { this.log(`伤兵营无伤兵（${this.hospital}/${this.hospitalCap}）。`); return; }
                 const n = Math.min(this.hospital, 200, this.troopCap() - this.troops);
                 if (n <= 0) { this.log('兵力已满，无法治疗。'); return; }
                 this.hospital -= n; this.troops += n; this.updateTroopLabel(); this.saveGame();
                 this.log(`治疗 ${n} 名伤兵。剩余 ${this.hospital}/${this.hospitalCap}`); this.openBuilding(b);
             }, this.hospital > 0 && this.troops < this.troopCap());
-            this.lab(this.mk('Hosp', this.buildPanel, 170, -62, 140, 52), `医院 ${this.hospital}/${this.hospitalCap}\n征兵 ${remain}`, 13, '#B8C4D0');
+            this.lab(this.mk('Hosp', this.buildPanel, 170, -62, 140, 52), `伤兵营 ${this.hospital}/${this.hospitalCap}\n征兵 ${remain}`, 13, '#B8C4D0');
         }
         if (b.kind === 'iso_forge') {
             const ironCost = 5 + this.forgeLevel * 2;
             const goldCost = 5000 + this.forgeLevel * 2500;
             mkBtn('Fg', 0, -62, '锻造装备', '#F5C542', () => this.craftEquipment(b), this.materials.iron >= ironCost && this.res.gold >= goldCost);
-            this.lab(this.mk('FgInfo', this.buildPanel, 0, -115, 500, 34), `装备 Lv.${this.forgeLevel} · 铁锭${ironCost} · 金币${goldCost}\n全统帅攻击/防御 +${this.forgeLevel * 2}%`, 14, '#B8C4D0');
+            this.lab(this.mk('FgInfo', this.buildPanel, 0, -115, 500, 34), `装备 Lv.${this.forgeLevel} · 铁锭${ironCost} · 金币${goldCost}\n全主公攻击/防御 +${this.forgeLevel * 2}%`, 14, '#B8C4D0');
         }
         const cl = this.mk('Cl', this.buildPanel, 235, 115, 50, 40);
         this.rect(cl, '#684744', 255, 8); this.lab(cl, '×', 22);
@@ -910,7 +910,7 @@ export default class RokMain extends Component {
         if (this.materials.iron < ironCost || this.res.gold < goldCost) { this.log('锻造材料不足。'); return false; }
         this.materials.iron -= ironCost; this.res.gold -= goldCost; this.forgeLevel++;
         this.power += 300; this.updateRes(); this.updatePower(); this.saveGame();
-        this.log(`锻造完成！装备升至 Lv.${this.forgeLevel}，全统帅攻击/防御+${this.forgeLevel * 2}%`);
+        this.log(`锻造完成！装备升至 Lv.${this.forgeLevel}，全主公攻击/防御+${this.forgeLevel * 2}%`);
         this.openBuilding(b);
         return true;
     }
@@ -939,7 +939,7 @@ export default class RokMain extends Component {
         const sideBtns: [string, string, Function][] = [
             ['btn_bag', '背包', () => this.openModule('bag')],
             ['btn_activity', '活动', () => this.openModule('activity')],
-            ['btn_alliance', '联盟', () => this.openModule('alliance')],
+            ['btn_alliance', '势力', () => this.openModule('alliance')],
             ['btn_task', '任务', () => this.openModule('task')],
             ['btn_task', '短剧', () => this.openStorylet()],
         ];
@@ -973,14 +973,14 @@ export default class RokMain extends Component {
         this.swLabel = this.lab(sw, '进入主城', 17);
         this.btn(sw, () => this.toggleCity());
         this.troopLabel = this.lab(this.mk('Troop', botBar, -300, 140, 160, 28), '兵力 ' + this.troops, 16, '#FFFFFF');
-        // 最底部：全屏横向常驻主菜单（主城/统帅/出征/联盟/赛季）
+        // 最底部：全屏横向常驻主菜单（主城/主公/出征/势力/赛季）
         const menuBar = this.mk('MenuBar', this.hudRoot, 0, 0, 720, 92);
         this.rect(menuBar, '#101C2A', 238, 0);
         const menuDefs: [string, Function][] = [
             ['主城', () => { this.closeModule(); if (!this.inCity) this.toggleCity(); }],
-            ['统帅', () => this.openMainTab('统帅')],
+            ['主公', () => this.openMainTab('主公')],
             ['出征', () => this.openMainTab('出征')],
-            ['联盟', () => this.openModule('alliance')],
+            ['势力', () => this.openModule('alliance')],
             ['赛季', () => this.openMainTab('赛季')],
         ];
         menuDefs.forEach(([t, cb], i) => {
@@ -1027,7 +1027,7 @@ export default class RokMain extends Component {
         this.log(this.inCity ? '进入主城。点击建筑升级/征兵。' : '返回世界地图。');
     }
 
-    // 本地可玩的五个入口：数据只存在本次运行内，不冒充在线活动或联盟服务器。
+    // 本地可玩的五个入口：数据只存在本次运行内，不冒充在线活动或势力服务器。
     modulePanel: Node = null;
     bag = { food: 2, wood: 2, stone: 1, gold: 1 };
     activityClaimed = false;
@@ -1053,7 +1053,7 @@ export default class RokMain extends Component {
     }
     openModule(kind: 'bag' | 'activity' | 'alliance' | 'task' | 'build') {
         this.closeModule();
-        const title = {bag:'背包',activity:'活动',alliance:'联盟',task:'任务',build:'建造'}[kind];
+        const title = {bag:'背包',activity:'活动',alliance:'势力',task:'任务',build:'建造'}[kind];
         const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
         this.rect(panel, '#152638', 245, 18);
         this.animatePanel(panel);
@@ -1134,7 +1134,7 @@ export default class RokMain extends Component {
                     this.updateRes(); this.log('世界BOSS击杀奖励：宝石 +500'); this.openModule('activity');
                 }, this.bossHp <= 0 && !this.bossClaimed);
             } else {
-                const trials = ['采集试炼：采集 3 次资源', '征战试炼：击败 2 个野蛮人', '守护试炼：治疗 500 伤兵'];
+                const trials = ['采集试炼：采集 3 次资源', '征战试炼：击败 2 个黄巾军', '守护试炼：治疗 500 伤兵'];
                 this.lab(this.mk('TrH', panel, 0, 150, 510, 50), `每日试炼 · 当前进度 ${this.trialStage}/3`, 17);
                 trials.forEach((t, i) => {
                     const done = i < this.trialStage;
@@ -1159,15 +1159,15 @@ export default class RokMain extends Component {
             }, this.res.food >= 50000 && !this.activityClaimed);
         } else if (kind === 'alliance') {
             this.lab(this.mk('Hint', panel, 0, 195, 510, 110),
-                `联盟：${this.unionName}   旗帜：${this.flags.length}\n个人贡献：${this.allianceCredits}   本局捐献：${this.allianceDonations}/5`, 18);
+                `势力：${this.unionName}   旗帜：${this.flags.length}\n个人贡献：${this.allianceCredits}   本局捐献：${this.allianceDonations}/5`, 18);
             this.moduleAction('Donate', 35, '捐献 1000 金币 · 获得 100 贡献', () => {
                 if (this.res.gold < 1000 || this.allianceDonations >= 5) return;
                 this.res.gold -= 1000; this.allianceDonations++; this.allianceCredits += 100;
-                this.updateRes(); this.log('联盟捐献成功'); this.openModule('alliance');
+                this.updateRes(); this.log('势力捐献成功'); this.openModule('alliance');
             }, this.res.gold >= 1000 && this.allianceDonations < 5);
-            this.moduleAction('Flag', -55, '前往世界地图放置联盟旗帜', () => {
+            this.moduleAction('Flag', -55, '前往世界地图放置势力旗帜', () => {
                 this.closeModule(); if (this.inCity) this.toggleCity();
-                this.buildFlagMode = true; this.log('点击地图空地放置联盟旗帜');
+                this.buildFlagMode = true; this.log('点击地图空地放置势力旗帜');
             });
         } else if (kind === 'task') {
             // 任务分页：成长 / 每日 / 主线
@@ -1236,15 +1236,15 @@ export default class RokMain extends Component {
                 `${['主城','农田','伐木场','采石场','金矿'][i]} Lv.${b.level} · 前往`, () => {
                     this.closeModule(); if (!this.inCity) this.toggleCity(); this.openBuilding(b);
                 }));
-            this.moduleAction('WorldFlag', -265, '建造联盟旗帜', () => {
+            this.moduleAction('WorldFlag', -265, '建造势力旗帜', () => {
                 this.closeModule(); if (this.inCity) this.toggleCity();
-                this.buildFlagMode = true; this.log('点击地图空地放置联盟旗帜');
+                this.buildFlagMode = true; this.log('点击地图空地放置势力旗帜');
             });
         }
     }
     openUnion() { this.openModule('alliance'); }
 
-    // ================= 积分系统（万国觉醒风格） =================
+    // ================= 积分系统（三国风格） =================
     addPoints(n: number, why = '') {
         this.points += n; this.res.points = this.points;
         if (this.pointsLabel) this.pointsLabel.string = this.fmt(this.points);
@@ -1291,14 +1291,14 @@ export default class RokMain extends Component {
         this.lab(this.mk('Foot', panel, 0, -250, 510, 30), `材料：铁锭 ${this.materials.iron || 0} · 加速 ${this.speedups || 0}`, 14, '#8FB0B8');
     }
 
-    // ================= 抽奖系统（英雄招募，万国觉醒风格） =================
+    // ================= 招募系统（招贤纳士，三国风格） =================
     gachaResultPanel: Node = null;
     openGacha() {
         this.closeModule();
         const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
         this.rect(panel, '#152638', 245, 18);
         this.animatePanel(panel);
-        this.lab(this.mk('Title', panel, -80, 275, 300, 42), '英雄招募', 26, '#F5C542');
+        this.lab(this.mk('Title', panel, -80, 275, 300, 42), '招贤纳士', 26, '#F5C542');
         this.lab(this.mk('Gem', panel, 200, 275, 130, 32), '宝石 ' + this.fmt(this.res.gem), 16, '#7FDBFF');
         const close = this.mk('Close', panel, 245, 275, 50, 45);
         this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
@@ -1326,7 +1326,7 @@ export default class RokMain extends Component {
             this.lab(this.mk('GN' + i, card, -30, 10, 200, 24), g.name, 14, '#FFFFFF');
             this.lab(this.mk('GS' + i, card, -30, -14, 200, 20), `碎片 ${this.heroShards[g.id] || 0} · Lv${g.lv}`, 12, '#9FC3D6');
         });
-        this.moduleAction('Hero', -215, '武将编成（统帅）', () => this.openMainTab('统帅'));
+        this.moduleAction('Hero', -215, '武将编成（主公）', () => this.openMainTab('主公'));
     }
     doGacha(times: number) {
         const cost = times === 10 ? 1800 : 200;
@@ -1395,7 +1395,7 @@ export default class RokMain extends Component {
         this.moduleAction('Back', -320, '返回招募', () => this.openGacha());
     }
 
-    // ================= 英雄详情 / 升级（万国觉醒风格） =================
+    // ================= 英雄详情 / 升级（三国风格） =================
     openHeroDetail(id: string) {
         const g = this.generals.find(x => x.id === id);
         if (!g) return;
@@ -1443,10 +1443,10 @@ export default class RokMain extends Component {
             this.saveGame();
             this.openHeroDetail(id);
         });
-        this.moduleAction('Back', -250, '返回武将编成', () => this.openMainTab('统帅'));
+        this.moduleAction('Back', -250, '返回武将编成', () => this.openMainTab('主公'));
     }
 
-    // ================= 战斗报告（万国觉醒风格结算浮层） =================
+    // ================= 战斗报告（三国风格结算浮层） =================
     showBattleReport() {
         if (!this.lastBattle) return;
         const b = this.lastBattle;
@@ -1468,7 +1468,7 @@ export default class RokMain extends Component {
         this.moduleAction('OK', -255, '确定', () => { this.lastBattle = null; this.closeModule(); });
     }
 
-    // ================= 主线任务（章节推进，万国觉醒风格） =================
+    // ================= 主线任务（章节推进，三国风格） =================
     advanceMain(type: string) {
         const ch = this.mainChapters[this.mainChapter - 1];
         if (!ch) { this.log('主线已全部完成！'); return; }
@@ -1532,9 +1532,9 @@ export default class RokMain extends Component {
         });
     }
 
-    // 兵种/武将战力加成（万国觉醒风格）
+    // 兵种/武将战力加成（三国风格）
     troopBonus(): number {
-        const tb: Record<string, number> = { '步兵': 0.1, '弓兵': 0.12, '骑兵': 0.15, '攻城车': 0.18 };
+        const tb: Record<string, number> = { '步兵': 0.1, '弓兵': 0.12, '骑兵': 0.15, '冲车': 0.18 };
         return Math.round((tb[this.troopType] || 0) * 100);
     }
     generalBonus(): { attack: number; defense: number; gather: number; speed: number } {
@@ -1546,7 +1546,7 @@ export default class RokMain extends Component {
                  speed: g.type === '骑兵' ? 10 : 0 };
     }
 
-    // 底部主菜单信息面板（统帅/出征/赛季，本地演示）
+    // 底部主菜单信息面板（主公/出征/赛季，本地演示）
     openMainTab(kind: string) {
         this.closeModule();
         const panel = this.modulePanel = this.mk('ModulePanel', this.hudRoot, 0, 0, 570, 660);
@@ -1556,8 +1556,8 @@ export default class RokMain extends Component {
         const close = this.mk('Close', panel, 245, 275, 50, 45);
         this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
         this.btn(close, () => this.closeModule());
-        if (kind === '统帅') {
-            this.lab(this.mk('Hint', panel, 0, 230, 510, 60), `统帅等级 V${this.vip} · 兵力 ${this.troops}\n战力 ${this.power} · 积分 ${this.fmt(this.points)} · 医院 ${this.hospital}/${this.hospitalCap}`, 18);
+        if (kind === '主公') {
+            this.lab(this.mk('Hint', panel, 0, 230, 510, 60), `主公等级 V${this.vip} · 兵力 ${this.troops}\n战力 ${this.power} · 积分 ${this.fmt(this.points)} · 伤兵营 ${this.hospital}/${this.hospitalCap}`, 18);
             this.lab(this.mk('GT', panel, 0, 175, 510, 30), '— 武将编成（上阵1名加成战斗） —', 15, '#8FB0B8');
             this.generals.forEach((g, i) => {
                 const y = 120 - i * 78;
@@ -1578,16 +1578,16 @@ export default class RokMain extends Component {
                     else { this.generals.forEach(x => x.on = false); g.on = true; this.activeGeneralId = g.id; }
                     this.log(`${g.name} ${g.on ? '上阵' : '下阵'}`);
             this.saveGame();
-                    this.openMainTab('统帅');
+                    this.openMainTab('主公');
                 });
             });
             this.moduleAction('Story', -140, '查看剧情（Storylet 浮层）', () => this.openStorylet());
             this.moduleAction('Shop', -205, '打开积分商店', () => this.openPointsShop());
-            this.moduleAction('Gacha', -270, '英雄招募（抽奖）', () => this.openGacha());
+            this.moduleAction('Gacha', -270, '招贤纳士（招募）', () => this.openGacha());
         } else if (kind === '出征') {
             const active = this.marches;
-            this.lab(this.mk('Hint', panel, 0, 235, 510, 34), active.length ? `当前 ${active.length} 支行军` : '暂无行军。点击地图资源点/野蛮人即可出征。', 16);
-            // 兵种选择（万国觉醒：步兵/弓兵/骑兵/攻城车）
+            this.lab(this.mk('Hint', panel, 0, 235, 510, 34), active.length ? `当前 ${active.length} 支行军` : '暂无行军。点击地图资源点/黄巾军即可出征。', 16);
+            // 兵种选择（三国：步兵/弓兵/骑兵/冲车）
             this.lab(this.mk('TT', panel, 0, 190, 510, 30), '— 选择出征兵种 —', 15, '#8FB0B8');
             this.troopTypes.forEach((t, i) => {
                 const bx = -165 + i * 110;
@@ -1603,7 +1603,7 @@ export default class RokMain extends Component {
                 this.moduleAction('M' + i, -70 - i * 60, `${act}中 ${Math.floor(Math.min(1, m.t) * 100)}%`, () => {}, false);
             });
         } else if (kind === '赛季') {
-            this.lab(this.mk('Hint', panel, 0, 175, 510, 110), `赛季 S1 · 本地演示\n联盟旗帜：${this.flags.length} 面\n个人贡献：${this.allianceCredits}`, 18);
+            this.lab(this.mk('Hint', panel, 0, 175, 510, 110), `赛季 S1 · 本地演示\n势力旗帜：${this.flags.length} 面\n个人贡献：${this.allianceCredits}`, 18);
             this.moduleAction('Story', -30, '播放剧情（Storylet 浮层）', () => this.openStorylet());
             this.moduleAction('Season', -120, '赛季奖励（演示，未开启）', () => this.log('赛季奖励未开启。'), false);
         }
@@ -1742,7 +1742,7 @@ export default class RokMain extends Component {
             };
             sys.localStorage.setItem(this.saveKey, JSON.stringify(data));
             this.lastSavedAt = now;
-        } catch (e) { console.warn('[ROK] save failed', e); }
+        } catch (e) { console.warn('[SG] save failed', e); }
     }
     loadGame() {
         try {
@@ -1794,7 +1794,7 @@ export default class RokMain extends Component {
             this.updateBuildJob(); this.updateTrainJob();
             this.updateRes(); this.updatePower(); this.updateTroopLabel(); this.refreshQueue();
             this.log('本地存档已读取');
-        } catch (e) { console.warn('[ROK] load failed', e); }
+        } catch (e) { console.warn('[SG] load failed', e); }
     }
     production() {
         const rate = this.productionPerSec() * 5;
@@ -1807,7 +1807,7 @@ export default class RokMain extends Component {
         this.saveGame();
     }
     startChat() {
-        const lines = ['[联盟]织网者: 把关一旗铺过去。', '[联盟]铁砧: 圣坛增益别叠加。', '[世界]路人甲: 金矿Lv5好肥。', '[联盟]盟主: 集结野蛮人Lv5！', '[系统]采集速度+10%生效。'];
+        const lines = ['[势力]织网者: 把关一旗铺过去。', '[势力]铁砧: 名将祠增益别叠加。', '[世界]路人甲: 金矿Lv5好肥。', '[势力]盟主: 集结黄巾军Lv5！', '[系统]采集速度+10%生效。'];
         let i = 0;
         const push = () => {
             this.chatLines.push(lines[i % lines.length]); i++;
@@ -1829,7 +1829,7 @@ export default class RokMain extends Component {
         this.chatLines.push('[系统]' + s);
         if (this.chatLines.length > 3) this.chatLines.shift();
         this.renderChat();
-        console.log('[ROK]', s);
+        console.log('[SG]', s);
     }
     drawMinimap() {
         if (!this.minimapG) return;

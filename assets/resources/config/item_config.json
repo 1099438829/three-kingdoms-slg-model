@@ -19,7 +19,7 @@
     {"id": "mat_blueprint_helmet", "name": "图纸：铁卫盔", "type": "blueprint", "icon": "item/mat_blueprint_helmet", "stackable": true, "max_stack": 99, "quality": 2, "crafts": "equip_helmet_iron"},
     {"id": "mat_blueprint_weapon", "name": "图纸：铁卫剑", "type": "blueprint", "icon": "item/mat_blueprint_weapon", "stackable": true, "max_stack": 99, "quality": 3, "crafts": "equip_weapon_iron"},
     {"id": "item_energy_potion", "name": "维度能量药剂", "type": "consumable", "icon": "item/item_energy_potion", "stackable": true, "max_stack": 99, "quality": 3, "effect": {"type": "dim_energy", "value": 100}},
-    {"id": "item_gacha_ticket", "name": "英雄招募券", "type": "consumable", "icon": "item/item_gacha_ticket", "stackable": true, "max_stack": 999, "quality": 3, "effect": {"type": "gacha", "value": 1}},
+    {"id": "item_gacha_ticket", "name": "招贤纳士券", "type": "consumable", "icon": "item/item_gacha_ticket", "stackable": true, "max_stack": 999, "quality": 3, "effect": {"type": "gacha", "value": 1}},
     {"id": "item_scout", "name": "侦察令", "type": "consumable", "icon": "item/item_scout", "stackable": true, "max_stack": 99, "quality": 1, "effect": {"type": "scout", "scope": "target"}},
     {"id": "item_rally_horn", "name": "集结号角", "type": "consumable", "icon": "item/item_rally_horn", "stackable": true, "max_stack": 30, "quality": 3, "effect": {"type": "buff", "stat": "rally_attack", "value": 0.15, "seconds": 3600}},
     {"id": "item_heal_bandage", "name": "急救绷带", "type": "consumable", "icon": "item/item_heal_bandage", "stackable": true, "max_stack": 999, "quality": 1, "effect": {"type": "heal_troops", "value": 1000}},

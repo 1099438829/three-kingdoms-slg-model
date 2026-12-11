@@ -1,6 +1,6 @@
 /**
  * Rok3D.ts —— 3D 模型渲染层（polyfork 三国定居点低模，primitive 程序化构建）
- * 为万国觉醒风格 2D 地图补充立体城堡 / NPC / 植物 / 草坪。
+ * 为三国风格 2D 地图补充立体城堡 / NPC / 植物 / 草坪。
  * 使用内置 primitives + utils.MeshUtils.createMesh + ModelComponent 程序化构建低模，
  * 由独立 3D 正交相机渲染到 Layers.Enum.UI_3D 层，与 2D 地图坐标同步。
  * 后续可用 resources.load 加载 polyfork GLB（编辑器导入后）替换 primitive 模型。
@@ -175,7 +175,7 @@ export default class Rok3D extends Component {
                 }
                 break;
             }
-            case 'flag': { // 联盟旗帜
+            case 'flag': { // 势力旗帜
                 this.placePrim('cylinder', 20, 260, 20, 0, 130, 0, '#6a5a3c', parent);
                 this.placePrim('box', 120, 70, 6, 70, 230, 0, '#2E6FD8', parent);
                 break;
@@ -196,7 +196,7 @@ export default class Rok3D extends Component {
                 this.placePrim('cylinder', 120, 30, 120, -120, 60, -100, '#3a2a1a', parent);// 轮2
                 break;
             }
-            case 'shrine': { // 圣坛/祭坛：台阶 + 方台 + 光柱
+            case 'shrine': { // 名将祠/祭坛：台阶 + 方台 + 光柱
                 this.placePrim('box', 420, 30, 420, 0, 15, 0, '#8a8a8a', parent);           // 台阶
                 this.placePrim('box', 300, 30, 300, 0, 45, 0, '#a0a0a0', parent);           // 二层
                 this.placePrim('box', 160, 140, 160, 0, 130, 0, '#c0c0c0', parent);         // 台体
