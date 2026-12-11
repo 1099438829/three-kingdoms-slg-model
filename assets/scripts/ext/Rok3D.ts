@@ -57,13 +57,17 @@ export default class Rok3D extends Component {
         this.syncCam(12000, 12000, 0.1, canvasW, canvasH);
     }
 
-    /** 同步 3D 相机与 2D 地图（拖动/缩放） */
-    syncCam(camPosX: number, camPosY: number, zoom: number, canvasW = 720, canvasH = 1280) {
+    /** 同步 3D 相机与 2D 地图（拖动/缩放）
+     * @param screenOffsetY 地图整体下移的屏幕像素（给顶部吸顶栏让位），需与 2D mapView/screenToWorld 同步
+     */
+    syncCam(camPosX: number, camPosY: number, zoom: number, canvasW = 720, canvasH = 1280, screenOffsetY = 0) {
         if (!this.camNode) return;
         // 3D 相机俯视：把地图中心对准 camPos，按 zoom 缩放视野
         this.cam.orthoHeight = canvasH / (zoom * 4); // 视野随缩放（zoom 越小看越大）
-        this.camNode.setPosition(new Vec3(camPosX, 30000, camPosY));
-        this.camNode.lookAt(new Vec3(camPosX, 0, camPosY));
+        // 屏幕 1 像素 = 1/(zoom*2) 世界单位；地图下移 OFFSET → 相机看向更大的 z
+        const lookZ = camPosY + screenOffsetY / (zoom * 2);
+        this.camNode.setPosition(new Vec3(camPosX, 30000, lookZ));
+        this.camNode.lookAt(new Vec3(camPosX, 0, lookZ));
         // 3D 根反向缩放（保持模型世界尺寸稳定）
         this.root3d.setScale(new Vec3(1, 1, 1));
         this.root3d.setPosition(new Vec3(0, 0, 0));

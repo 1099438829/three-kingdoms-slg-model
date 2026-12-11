@@ -9,11 +9,15 @@
 import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
 import Rok3D from './Rok3D';
 import DramaPlayer from './DramaPlayer';
+import LoadingView from './LoadingView';
 import { UiKit, UITheme, viewSize } from './UiKit';
 const { ccclass } = _decorator;
 
 const L = 33554432; // UI_2D
 const WORLD_W = 24000, WORLD_H = 24000;
+// 顶部吸顶资源栏占位高度（屏幕像素）：地图 view 整体下移这么多，给头像/木材等让位
+const MAP_TOP = 0;      // 地图上移到最顶，铺满全屏（顶栏透明浮在地图上）
+const TOP_STRIP_H = 88; // 最顶部黑条高度（放价格排行榜/价格设置按钮）
 
 interface MapObj { id: string; kind: string; node: Node; x: number; y: number; level: number; amount: number; data?: any; }
 interface March { id: number; unit: Node; line: Graphics; from: Vec2; to: Vec2; t: number; dur: number; target: MapObj | null; action: string; returning: boolean; troops: number; gathered: number; loadCap: number; gatherRate: number; gathering: boolean; prog: Node | null; cart: Node | null; }
@@ -104,6 +108,9 @@ export default class RokMain extends Component {
     ];
     resLabels: Record<string, Label> = {};
     powerLabel: Label = null;
+    // 交易行：各资源单价（粮/木/石/金）与价格排行榜展示
+    marketPrices: Record<string, number> = { food: 8, wood: 10, stone: 14, gold: 25, gem: 120, points: 2 };
+    marketTrend: Record<string, number> = { food: 3.2, wood: -1.5, stone: 0.8, gold: 5.6, gem: -2.4, points: 0 };
     // 视图
     worldRoot: Node = null; cityRoot: Node = null; hudRoot: Node = null;
     mapView: Node = null;  // 可拖动世界容器
@@ -133,19 +140,28 @@ export default class RokMain extends Component {
 
     onLoad() {
         try { if (profiler && (profiler as any).hideStats) (profiler as any).hideStats(); } catch (e) {}
-        // 打开 App 先直接进入短剧引导：视频层立即全屏创建并盖住游戏层，
-        // 主界面在视频层下方异步构建，避免“先进主界面再弹视频”。
+        // 1) 启动即显示全屏加载页，盖住主界面与视频层
+        LoadingView.show();
+        LoadingView.setProgress(0.05);
+        // 2) 视频层在下方准备；首帧 PLAYING（onReady）后关闭加载页，弹出全屏短视频
         DramaPlayer.showGuide((done) => {
             if (!done) this.log('引导完成，祝你在维度裂隙中活下去。');
-        });
+        }, true, () => {
+            LoadingView.setProgress(1);
+            LoadingView.hide();   // 视频已就绪，淡出加载页露出全屏短剧
+        }, this.node);            // 视频期间临时隐藏游戏层，视频结束后自动恢复
+        // 3) 主界面在视频层下方异步构建，分阶段推进进度
         this.loadSprites().then(() => {
+            LoadingView.setProgress(0.32);
             this.buildWorld();
             this.build3D();
             this.buildCity();
+            LoadingView.setProgress(0.6);
             this.buildHUD();
             this.loadGame();
             this.ensureDailyReset();
             this.startChat();
+            LoadingView.setProgress(0.82);
             this.schedule(this.production, 5);
             this.schedule(this.refreshQueue, 1);
             this.log('欢迎来到维度觉醒。点击资源点采集，点击野蛮人攻击。');
@@ -354,10 +370,11 @@ export default class RokMain extends Component {
     // 相机
     applyCam() {
         const size = this.viewSize();
-        this.mapView.setPosition(v3(size.width / 2 - this.camPos.x * this.zoom, size.height / 2 - this.camPos.y * this.zoom, 0));
+        // 地图整体下移 MAP_TOP，给顶部吸顶资源栏让位
+        this.mapView.setPosition(v3(size.width / 2 - this.camPos.x * this.zoom, size.height / 2 - MAP_TOP - this.camPos.y * this.zoom, 0));
         this.mapView.setScale(v3(this.zoom, this.zoom, 1));
-        // 同步 3D 相机（拖动/缩放跟随）
-        if (this.rok3d) this.rok3d.syncCam(this.camPos.x, this.camPos.y, this.zoom, size.width, size.height);
+        // 同步 3D 相机（拖动/缩放跟随，含顶部让位偏移）
+        if (this.rok3d) this.rok3d.syncCam(this.camPos.x, this.camPos.y, this.zoom, size.width, size.height, MAP_TOP);
     }
     private dragStart: Vec2 = null; private dragCam: Vec2 = null; private moved = false;
     onTouchStart(e: EventTouch) { this.dragStart = v2(e.getUILocation().x, e.getUILocation().y); this.dragCam = this.camPos.clone(); this.moved = false; }
@@ -387,7 +404,9 @@ export default class RokMain extends Component {
     }
     screenToWorld(p: { x: number, y: number }): Vec2 {
         const size = this.viewSize();
-        return v2((p.x - size.width / 2) / this.zoom + this.camPos.x, (p.y - size.height / 2) / this.zoom + this.camPos.y);
+        // 地图下移 MAP_TOP：屏幕 y 换算回世界 y 时要加回该偏移
+        return v2((p.x - size.width / 2) / this.zoom + this.camPos.x,
+            (p.y - size.height / 2 + MAP_TOP) / this.zoom + this.camPos.y);
     }
     onMouseWheel(e: any) {
         if (this.inCity || this.modulePanel) return;
@@ -897,7 +916,19 @@ export default class RokMain extends Component {
     buildHUD() {
         const vs = this.viewSize();
         this.hudRoot = this.mk('HUD', this.node, 0, 0, vs.width, vs.height);
-        // 顶部安全区：头像+VIP+战力+5资源（整组随顶部安全区定位）
+        // 最顶部黑条：左侧「价格排行榜」、右侧「价格设置」
+        this.topShade = this.mk('TopStrip', this.hudRoot, 0, 0, vs.width, TOP_STRIP_H);
+        this.rect(this.topShade, UITheme.color.bg, 242, 0);
+        const stripW = this.topShade.getComponent(UITransform).width;
+        const mkStripBtn = (x: number, text: string, cb: Function) => {
+            const b = this.mk('StripBtn', this.topShade, x, 0, 168, 46);
+            this.rect(b, UITheme.color.slot, 240, 10);
+            this.lab(b, text, 15, UITheme.color.gold);
+            this.btn(b, cb);
+        };
+        mkStripBtn(-stripW / 2 + 96, '价格排行榜', () => this.openPriceRank());
+        mkStripBtn(stripW / 2 - 96, '价格设置', () => this.openPriceSetting());
+        // 资源栏透明浮在地图上：头像+VIP+战力+资源图标（整组随顶部安全区定位）
         const topBar = this.mk('TopBar', this.hudRoot, 0, 0, Math.min(vs.width - 24, 1160), 180);
         const avX = -topBar.getComponent(UITransform).width / 2 + 60; // 头像贴左
         const av = this.mk('Avatar', topBar, avX, 0, 90, 90);
@@ -909,13 +940,26 @@ export default class RokMain extends Component {
         this.powerLabel = this.lab(this.mk('Power', topBar, avX + 20, -72, 190, 28), '战力 ' + this.power, 18, '#FFFFFF');
         const resW = Math.min(560, Math.max(360, topBar.getComponent(UITransform).width - 480));
         const resBar = this.mk('ResBar', topBar, topBar.getComponent(UITransform).width / 2 - resW / 2 - 12, 0, resW, 60);
-        this.rect(resBar, '#1A2230', 200, 12);
-        const resDefs: [string, string, string][] = [['food', '粮', '#F5C542'], ['wood', '木', '#B8E986'], ['stone', '石', '#C0C8D0'], ['gold', '金', '#FFD700'], ['gem', '宝', '#7FDBFF'], ['points', '分', '#FF9E5E']];
+        // 透明容器：不画底色，让地图透上来
+        // 粮木石金等换成图标（精灵），图标与数值上下排列，避免重叠
+        const resDefs: [string, string, string, string][] = [
+            ['food', 'map_res_food', '#F5C542', 'food'],
+            ['wood', 'map_res_wood', '#B8E986', 'wood'],
+            ['stone', 'map_res_stone', '#C0C8D0', 'stone'],
+            ['gold', 'map_res_gold', '#FFD700', 'gold'],
+            ['gem', 'iso_gold', '#7FDBFF', 'gem'],
+            ['points', 'iso_gold', '#FF9E5E', 'points'],
+        ];
         const cellW = resW / resDefs.length;
-        resDefs.forEach(([k, icon, hex], i) => {
-            const x = -resW / 2 + cellW * (i + 0.5);
-            this.lab(this.mk('I' + k, resBar, x - 34, 0, 26, 26), icon, 15, hex);
-            this.resLabels[k] = this.lab(this.mk('V' + k, resBar, x + 6, 0, cellW - 46, 26), this.fmt(this.res[k]), 14, hex);
+        resDefs.forEach(([k, iconKey, hex, resKey], i) => {
+            const cx = -resW / 2 + cellW * (i + 0.5);
+            // 图标（上）
+            const ico = this.mk('I' + k, resBar, cx, 12, 26, 26);
+            this.spr(ico, iconKey, 26, 26);
+            // 数值（下），带描边感的深色字底提升在地图上的可读性
+            const val = this.mk('V' + k, resBar, cx, -15, cellW - 2, 24);
+            this.lab(val, this.fmt(this.res[resKey as keyof typeof this.res]), 14, hex);
+            this.resLabels[k] = val.getComponent(Label);
         });
         // 右中功能钮（固定，不受安全区影响）
         const sideBtns: [string, string, Function][] = [
@@ -991,13 +1035,18 @@ export default class RokMain extends Component {
         view.on('canvas-resize', this.layoutHud, this);
         this.updateRes();
     }
-    topBar: Node = null; botBar: Node = null; menuBar: Node = null;
+    topBar: Node = null; botBar: Node = null; menuBar: Node = null; topShade: Node = null;
     layoutHud() {
         if (!this.topBar || !this.botBar || !this.menuBar) return;
         const size = this.viewSize();
         const MENU_H = 100;
-        // 顶部栏固定在顶部安全区内
-        this.topBar.setPosition(0, UiKit.top(UITheme.bar.top) - 45);
+        // 最顶部黑条：全宽贴顶
+        if (this.topShade && this.topShade.isValid) {
+            this.topShade.setPosition(0, UiKit.top(TOP_STRIP_H / 2));
+            this.topShade.getComponent(UITransform).setContentSize(new Size(size.width, TOP_STRIP_H));
+        }
+        // 资源栏透明浮在地图上：位于黑条下方（头像/资源图标）
+        this.topBar.setPosition(0, UiKit.top(TOP_STRIP_H + 92) - 8);
         this.topBar.getComponent(UITransform).setContentSize(new Size(Math.min(size.width - 24, 1160), 180));
         this.worldRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
         this.cityRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
@@ -1258,6 +1307,69 @@ export default class RokMain extends Component {
         }
     }
     openUnion() { this.openModule('alliance'); }
+
+    // ================= 交易行：价格排行榜 / 价格设置 =================
+    /** 价格排行榜：按当前单价从高到低展示六种资源（红涨绿跌，符合国内习惯） */
+    openPriceRank() {
+        this.closeModule();
+        const panel = this.openModalPanel('PriceRankPanel', 600, 700);
+        this.lab(this.mk('Title', panel, -70, 290, 340, 44), '价格排行榜', 26, '#F5C542');
+        const close = this.mk('Close', panel, 250, 290, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
+        this.btn(close, () => this.closeModule());
+        this.lab(this.mk('Hint', panel, 0, 240, 520, 30), '交易行实时单价 · 每 30 秒随行市波动', 14, '#9FC3D6');
+        const defs: [string, string, string][] = [
+            ['food', '粮食', '#F5C542'], ['wood', '木材', '#B8E986'], ['stone', '石料', '#C0C8D0'],
+            ['gold', '金币', '#FFD700'], ['gem', '宝石', '#7FDBFF'], ['points', '积分', '#FF9E5E'],
+        ];
+        const sorted = defs.slice().sort((a, b) => this.marketPrices[b[0]] - this.marketPrices[a[0]]);
+        sorted.forEach(([k, name, hex], i) => {
+            const y = 185 - i * 72;
+            const row = this.mk('RankRow' + i, panel, 0, y, 520, 62);
+            this.rect(row, i % 2 === 0 ? '#1A2230' : '#152638', 235, 10);
+            this.lab(this.mk('No', row, -230, 0, 46, 34), '' + (i + 1), 22, i < 3 ? '#F5C542' : '#9FC3D6');
+            const ico = this.mk('Ico', row, -170, 0, 30, 30);
+            this.spr(ico, k === 'food' ? 'map_res_food' : k === 'wood' ? 'map_res_wood' : k === 'stone' ? 'map_res_stone' : 'iso_gold', 30, 30);
+            this.lab(this.mk('Nm', row, -105, 0, 120, 34), name, 17, hex);
+            this.lab(this.mk('P', row, 30, 0, 150, 34), '单价 ' + this.marketPrices[k].toFixed(1), 17, '#FFFFFF');
+            const tr = this.marketTrend[k] || 0;
+            this.lab(this.mk('Tr', row, 190, 0, 110, 34), (tr >= 0 ? '▲ ' : '▼ ') + Math.abs(tr).toFixed(1) + '%',
+                15, tr >= 0 ? '#FF5B5B' : '#5CD97A');
+        });
+        this.lab(this.mk('Tip', panel, 0, -250, 520, 28), '价格可在「价格设置」中调整，作为本地展示参考', 14, '#8FB0B8');
+        this.scheduleOnce(() => {
+            this.marketTrend = { food: 3.2, wood: -1.5, stone: 0.8, gold: 5.6, gem: -2.4, points: 0 };
+        }, 0);
+    }
+
+    /** 价格设置：增减各资源单价，实时写回交易行 */
+    openPriceSetting() {
+        this.closeModule();
+        const panel = this.openModalPanel('PriceSetPanel', 600, 700);
+        this.lab(this.mk('Title', panel, -70, 290, 340, 44), '价格设置', 26, '#F5C542');
+        const close = this.mk('Close', panel, 250, 290, 50, 45);
+        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
+        this.btn(close, () => this.closeModule());
+        this.lab(this.mk('Hint', panel, 0, 240, 520, 30), '点击 − / ＋ 调整单价（步长 1）', 14, '#9FC3D6');
+        const defs: [string, string][] = [
+            ['food', '粮食'], ['wood', '木材'], ['stone', '石料'],
+            ['gold', '金币'], ['gem', '宝石'], ['points', '积分'],
+        ];
+        defs.forEach(([k, name], i) => {
+            const y = 180 - i * 78;
+            const row = this.mk('PRow' + i, panel, 0, y, 520, 64);
+            this.rect(row, '#152638', 235, 10);
+            this.lab(this.mk('PN', row, -205, 0, 90, 34), name, 17, '#EAF6F6');
+            const minus = this.mk('PM', row, -95, 0, 54, 48);
+            this.rect(minus, '#3B6F9C', 245, 10); this.lab(minus, '−', 26);
+            this.btn(minus, () => { this.marketPrices[k] = Math.max(1, this.marketPrices[k] - 1); this.openPriceSetting(); });
+            this.lab(this.mk('PV', row, 0, 0, 120, 40), this.marketPrices[k].toFixed(1), 22, '#F5C542');
+            const plus = this.mk('PP', row, 95, 0, 54, 48);
+            this.rect(plus, '#3B6F9C', 245, 10); this.lab(plus, '＋', 26);
+            this.btn(plus, () => { this.marketPrices[k] = Math.min(9999, this.marketPrices[k] + 1); this.openPriceSetting(); });
+        });
+        this.lab(this.mk('Tip', panel, 0, -255, 520, 28), '设置后可在「价格排行榜」查看排序', 14, '#8FB0B8');
+    }
 
     // ================= 积分系统（万国觉醒风格） =================
     addPoints(n: number, why = '') {

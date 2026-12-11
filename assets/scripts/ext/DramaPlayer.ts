@@ -14,7 +14,7 @@
 import {
     _decorator, Component, Node, Label, Sprite, UITransform, Size, Vec3, v3,
     Color, Graphics, UIOpacity, Button, resources, JsonAsset, director, view, sys,
-    tween, VideoPlayer,
+    tween, VideoPlayer, Camera,
 } from 'cc';
 import { NetManager } from '../network/socket/NetManager';
 import GuideFlow, { TutorialStep } from './GuideFlow';
@@ -83,6 +83,12 @@ export default class DramaPlayer extends Component {
     private vBottomBar: Node = null;   // 竖屏 HUD 底部容器（字幕 + 进入）
     private progressLabel: Label = null; // 竖屏用文字进度（避免原生 Graphics 每帧重绘崩溃）
 
+    // 原生视频层级：Android VideoPlayer 是独立原生 View，stayOnBottom=true 时沉到 Cocos 画布下方。
+    // 此时需临时隐藏游戏层并把 2D 相机背景设为透明，视频才能透出；HUD 作为 Cocos UI 浮在视频之上。
+    private gameLayer: Node = null;
+    private cam2d: Camera = null;
+    private savedCamColor: Color = null;
+
     // ---------- 播放状态 ----------
     private playing = false;
     private watchSec = 0;              // 累计观看秒数（服务端发奖校验）
@@ -119,13 +125,18 @@ export default class DramaPlayer extends Component {
      * 手机端默认竖屏全屏自动播放短剧（参考 sanguozhi 开场），可跳过；
      * Web 端可指定 bigScreen 走横屏大屏。
      */
-    static showGuide(onDone?: (completed: boolean) => void, bigScreen = true): Promise<void> {
+    static showGuide(onDone?: (completed: boolean) => void, bigScreen = true, onReady?: () => void, gameLayer?: Node): Promise<void> {
         return DramaPlayer.ensure().then(p => {
             const key = 'rok_guide_version_v' + p.cfg.guide.version;
             const done = this.readFlag(key);
-            if (done) { onDone && onDone(true); return; }
+            if (done) { onReady && onReady(); onDone && onDone(true); return; }
             const native = !sys.isBrowser;                    // 原生（Android/iOS）走竖屏全屏
             p.verticalIntro = native;
+            p.gameLayer = gameLayer || null;
+            p.onReady = onReady || null;
+            p.readyFired = false;
+            // 兜底：视频迟迟不就绪也要关闭加载页，避免卡死
+            p.scheduleOnce(() => p.fireReady(), 6);
             p.open('guide', 0);
             if (bigScreen && !native) p.setBigScreen(true);   // 仅 Web 走横屏大屏
             p.onGuideDone = () => {
@@ -163,6 +174,18 @@ export default class DramaPlayer extends Component {
     }
 
     private onGuideDone: () => void = null;
+    private onReady: () => void = null;       // 视频首帧就绪回调（关闭加载页）
+    private readyFired = false;
+
+    /** 视频首帧就绪：只触发一次 onReady，并置顶本层确保 HUD（跳过按钮）在最上 */
+    private fireReady(): void {
+        if (this.readyFired) return;
+        this.readyFired = true;
+        const canvas = this.node && this.node.parent;
+        if (canvas && this.node.isValid) this.node.setSiblingIndex(canvas.children.length - 1);
+        const cb = this.onReady; this.onReady = null;
+        if (cb) cb();
+    }
 
     private static readFlag(key: string): boolean {
         try { return typeof localStorage !== 'undefined' && localStorage.getItem(key) === '1'; }
@@ -182,10 +205,25 @@ export default class DramaPlayer extends Component {
         if (mode === 'guide') this.guidePageIndex = pageOrChapter;
         else this.curChapter = this.cfg.chapters[pageOrChapter] || this.cfg.chapters[0];
 
+        // 竖屏全屏引导：原生 VideoPlayer 沉到 Cocos 画布下方，必须临时隐藏游戏层、
+        // 并把 2D 相机背景设为透明，视频才能透出；HUD 作为普通 UI 浮在视频之上。
+        if (this.verticalIntro && mode === 'guide') {
+            if (this.gameLayer && this.gameLayer.isValid) this.gameLayer.active = false;
+            const canvas = this.node && this.node.parent;
+            if (canvas) {
+                for (const c of canvas.getComponentsInChildren(Camera)) {
+                    if (c && c.isValid && (c.visibility & L) !== 0) { this.cam2d = c; break; }
+                }
+            }
+            if (this.cam2d && this.cam2d.clearColor) {
+                this.savedCamColor = this.cam2d.clearColor.clone();
+                this.cam2d.clearColor = new Color(0, 0, 0, 0);
+            }
+        }
+
         const vs = viewSize();
         this.root = this.mk('DramaRoot', this.node, 0, 0, vs.width, vs.height);
-        // 竖屏开场视频在 UI 底层，根节点不能画不透明黑底，否则会把视频挡住
-        if (!(mode === 'guide' && this.verticalIntro)) this.rect(this.root, UITheme.color.bg, 248);
+        // 注意：此处不能画不透明底，否则会挡住沉在底层的原生视频画面。
         this.animateIn(this.root);
         this.buildVideo();
         this.buildHud();
@@ -208,6 +246,13 @@ export default class DramaPlayer extends Component {
             this.vp = null;
         }
         this.exitBigScreenDom();
+        // 恢复被临时隐藏的游戏层与相机背景
+        if (this.cam2d && this.cam2d.isValid && this.savedCamColor) {
+            this.cam2d.clearColor = this.savedCamColor;
+        }
+        this.cam2d = null; this.savedCamColor = null;
+        if (this.gameLayer && this.gameLayer.isValid) this.gameLayer.active = true;
+        this.gameLayer = null;
         if (this.root && this.root.isValid) this.root.destroy();
         this.root = null; this.videoNode = null; this.progressG = null;
         this.chapterRoot = null; this.rotateHint = null;
@@ -232,7 +277,10 @@ export default class DramaPlayer extends Component {
         if (this.verticalIntro && this.mode === 'guide') {
             if (this.rotateHint) this.rotateHint.active = false;
             if (this.videoNode && this.videoNode.isValid) {
-                this.videoNode.getComponent(UITransform).setContentSize(new Size(w, h));
+                // COVER 铺满：视频素材 9:16，屏幕更瘦长(约 9:20)，以高度为基准放大，
+                // 宽度超出屏幕的部分被裁切（节点居中），保证视频铺满且 HUD 浮在其上。
+                const coverW = Math.max(w, h * 9 / 16);
+                this.videoNode.getComponent(UITransform).setContentSize(new Size(coverW, h));
                 this.videoNode.setPosition(0, 0, 0);
             }
             const hud = this.root.getChildByName('Hud');
@@ -310,6 +358,7 @@ export default class DramaPlayer extends Component {
             this.applySource(this.sources[this.sourceIndex]);
         } else {
             this.setStatus('视频源不可用，可稍后重试或查看章节文字');
+            if (this.mode === 'guide' && this.verticalIntro) this.fireReady();  // 异常兜底放行
         }
     }
 
@@ -519,17 +568,20 @@ export default class DramaPlayer extends Component {
 
     private buildVideo(): void {
         const vs = viewSize();
-        this.videoNode = this.mk('Video', this.root, 0, 0, vs.width, vs.height);
+        const coverW = Math.max(vs.width, vs.height * 9 / 16);
+        this.videoNode = this.mk('Video', this.root, 0, 0, coverW, vs.height);
         const vert = this.verticalIntro && this.mode === 'guide';
         if (!vert) this.rect(this.videoNode, '#000000', 255);
         this.vp = this.videoNode.addComponent(VideoPlayer);
         this.vp.resourceType = VideoPlayer.ResourceType.REMOTE;
-        // 竖屏全屏：视频沉到 UI 底层，标题/跳过/字幕/按钮浮在视频上方
-        this.vp.stayOnBottom = vert;
-        // 竖屏引导：视频拉伸铺满全屏节点，不留白、盖住底下的游戏层
-        // （Cocos 3.8 VideoPlayer 无 scalingMode，只有 keepAspectRatio；false=铺满）
-        if (vert) this.vp.keepAspectRatio = false;
-        this.vp.node.on(VideoPlayer.EventType.PLAYING, () => { this.playing = true; this.setStatus('播放中'); }, this);
+        // 原生平台视频是独立 View：竖屏全屏引导时沉到画布下方（画布已透明），
+        // 这样 Cocos 的 HUD（右上角跳过 / 字幕 / 进入按钮）才能正常盖在视频之上。
+        // 非全屏章节播放仍保持视频在上层，维持既有行为。
+        this.vp.stayOnBottom = this.verticalIntro && this.mode === 'guide';
+        this.vp.node.on(VideoPlayer.EventType.PLAYING, () => {
+            this.playing = true; this.setStatus('播放中');
+            if (this.mode === 'guide' && this.verticalIntro) this.fireReady();
+        }, this);
         this.vp.node.on(VideoPlayer.EventType.PAUSED, () => { this.playing = false; }, this);
         this.vp.node.on(VideoPlayer.EventType.COMPLETED, this.onCompleted, this);
         this.vp.node.on(VideoPlayer.EventType.ERROR, this.onVideoError, this);
