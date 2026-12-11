@@ -37,6 +37,7 @@ interface IntroCfg {
 interface ChapterMetaCfg { id: number; name: string; desc: string; }
 interface DramaClientConfig {
     title: string;
+    videoHost?: string;        // 视频静态服务根（相对路径会拼到它后面）；空则按源样使用
     videoBase?: string;
     posterBase?: string;
     videoSources: { primary: string[]; fallback: string[] };
@@ -243,8 +244,18 @@ export default class DramaPlayer extends Component {
         return this.curChapter?.video || (this.cfg.videoSources.primary[0] || '');
     }
 
+    /** 相对路径拼到视频静态服务根；绝对路径（http(s)://）原样使用 */
+    private resolveUrl(url: string): string {
+        if (!url) return url;
+        if (/^(https?:)?\/\//.test(url)) return url;              // 已是绝对 URL
+        const host = (this.cfg.videoHost || '').replace(/\/+$/, '');
+        if (!host) return url;
+        return host + '/' + url.replace(/^\/+/, '');
+    }
+
     private applySource(url: string): void {
         if (!this.vp || !url) return;
+        url = this.resolveUrl(url);
         this.vp.resourceType = VideoPlayer.ResourceType.REMOTE;
         this.vp.remoteURL = url;
         this.vp.loop = false;

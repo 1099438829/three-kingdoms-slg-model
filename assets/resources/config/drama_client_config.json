@@ -1,5 +1,6 @@
 {
   "title": "维度觉醒 · 引导短剧 / 三国剧场（参考 sanguozhi 引导数据）",
+  "videoHost": "http://localhost:8932",
   "videoBase": "videos/",
   "posterBase": "posters/",
   "videoSources": {
