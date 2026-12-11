@@ -243,13 +243,15 @@ export default class RokMain extends Component {
         const bg = this.mk('Bg', this.mapView, WORLD_W/2, WORLD_H/2, WORLD_W, WORLD_H);
         this.rect(bg, '#7DB85A');
         const deco = this.mk('Deco', this.mapView, 0, 0, WORLD_W, WORLD_H);
+        // 云朵/草斑只作为最底层装饰：压到 Bg 之上、所有城堡/资源/旗帜之下，避免盖住建筑
+        deco.setSiblingIndex(1);
         const g = deco.addComponent(Graphics);
-        // 随机深草斑块/土路/水域
+        // 随机深草斑块/土路/水域（降低透明度，减弱“云朵”盖住建筑的观感）
         let seed = 7;
         const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
         for (let i = 0; i < 90; i++) {
             const x = rnd()*WORLD_W, y = rnd()*WORLD_H, r = 300+rnd()*900;
-            g.fillColor = new Color().fromHEX(rnd() > 0.5 ? '#74AF52' : '#86C263'); g.fillColor.a = 120;
+            g.fillColor = new Color().fromHEX(rnd() > 0.5 ? '#74AF52' : '#86C263'); g.fillColor.a = 60;
             g.circle(x, y, r); g.fill();
         }
         // 河流（蓝带）
@@ -1072,7 +1074,7 @@ export default class RokMain extends Component {
         this.rect(vip, UITheme.color.gold, 255, 8); this.lab(vip, 'V' + this.vip, 15, '#1A2230');
         this.powerLabel = this.lab(this.mk('Power', topBar, avX + 20, -72, 190, 28), '战力 ' + this.power, 18, '#FFFFFF');
         const resW = Math.min(560, Math.max(360, topBar.getComponent(UITransform).width - 480));
-        const resBar = this.mk('ResBar', topBar, topBar.getComponent(UITransform).width / 2 - resW / 2 - 12, 0, resW, 60);
+        const resBar = this.mk('ResBar', topBar, topBar.getComponent(UITransform).width / 2 - resW / 2 - 12, 0, resW, 88);
         // 透明容器：不画底色，让地图透上来
         // 粮木石金等换成图标（精灵），图标与数值上下排列，避免重叠
         const resDefs: [string, string, string, string][] = [
@@ -1084,14 +1086,15 @@ export default class RokMain extends Component {
             ['points', 'iso_gold', '#FF9E5E', 'points'],
         ];
         const cellW = resW / resDefs.length;
+        const iconS = 40; // 放大资源图标，便于识别
         resDefs.forEach(([k, iconKey, hex, resKey], i) => {
             const cx = -resW / 2 + cellW * (i + 0.5);
             // 图标（上）
-            const ico = this.mk('I' + k, resBar, cx, 12, 26, 26);
-            this.spr(ico, iconKey, 26, 26);
+            const ico = this.mk('I' + k, resBar, cx, 18, iconS, iconS);
+            this.spr(ico, iconKey, iconS, iconS);
             // 数值（下），带描边感的深色字底提升在地图上的可读性
-            const val = this.mk('V' + k, resBar, cx, -15, cellW - 2, 24);
-            this.lab(val, this.fmt(this.res[resKey as keyof typeof this.res]), 14, hex);
+            const val = this.mk('V' + k, resBar, cx, -20, cellW - 2, 26);
+            this.lab(val, this.fmt(this.res[resKey as keyof typeof this.res]), 15, hex);
             this.resLabels[k] = val.getComponent(Label);
         });
         // 右中功能钮（固定，不受安全区影响）
@@ -1188,13 +1191,13 @@ export default class RokMain extends Component {
         if (!this.topBar || !this.botBar || !this.menuBar) return;
         const size = this.viewSize();
         const MENU_H = 100;
-        // 最顶部黑条：全宽贴顶
+        // 最顶部黑条：忽略安全区，贴死屏幕物理顶部，不留缝
         if (this.topShade && this.topShade.isValid) {
-            this.topShade.setPosition(0, UiKit.top(TOP_STRIP_H / 2));
+            this.topShade.setPosition(0, size.height / 2 - TOP_STRIP_H / 2);
             this.topShade.getComponent(UITransform).setContentSize(new Size(size.width, TOP_STRIP_H));
         }
-        // 资源栏透明浮在地图上：位于黑条下方（头像/资源图标）
-        this.topBar.setPosition(0, UiKit.top(TOP_STRIP_H + 92) - 8);
+        // 资源栏透明浮在地图上：紧贴黑条下沿（头像半高约45，中心下移45即可让头像顶贴黑条底）
+        this.topBar.setPosition(0, size.height / 2 - TOP_STRIP_H - 46);
         this.topBar.getComponent(UITransform).setContentSize(new Size(Math.min(size.width - 24, 1160), 180));
         this.worldRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
         this.cityRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));

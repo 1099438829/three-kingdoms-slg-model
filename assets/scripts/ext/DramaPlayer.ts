@@ -14,7 +14,7 @@
 import {
     _decorator, Component, Node, Label, Sprite, UITransform, Size, Vec3, v3,
     Color, Graphics, UIOpacity, Button, resources, JsonAsset, director, view, sys,
-    tween, VideoPlayer, Camera,
+    tween, VideoPlayer, Camera, VideoClip,
 } from 'cc';
 import { NetManager } from '../network/socket/NetManager';
 import GuideFlow, { TutorialStep } from './GuideFlow';
@@ -138,8 +138,13 @@ export default class DramaPlayer extends Component {
             p.pendingGameLayer = gameLayer || null;           // 交给 open() 使用（open 内 close(false) 会清空 gameLayer）
             p.onReady = onReady || null;
             p.readyFired = false;
-            // 兜底：视频迟迟不就绪也要关闭加载页，避免卡死
-            p.scheduleOnce(() => p.fireReady(), 6);
+            // 兜底：视频迟迟不就绪也要关闭加载页，避免卡死。
+            // 时长按视频实际长度动态取（取较小值避免过早/过晚），而非写死固定秒数。
+            const introDur = Number((p.cfg.intro as any)?.duration) || 0;
+            const navDur = Number((p.cfg.guide?.pages?.[0] as any)?.duration) || 0;
+            const refDur = introDur || navDur || 26;
+            const fallbackSec = Math.max(6, Math.min(refDur, 10));
+            p.scheduleOnce(() => p.fireReady(), fallbackSec);
             p.open('guide', 0);
             if (bigScreen && !native) p.setBigScreen(true);   // 仅 Web 走横屏大屏
             p.onGuideDone = () => {
@@ -284,10 +289,10 @@ export default class DramaPlayer extends Component {
         if (this.verticalIntro && this.mode === 'guide') {
             if (this.rotateHint) this.rotateHint.active = false;
             if (this.videoNode && this.videoNode.isValid) {
-                // COVER 铺满：视频素材 9:16，屏幕更瘦长(约 9:20)，以高度为基准放大，
-                // 宽度超出屏幕的部分被裁切（节点居中），保证视频铺满且 HUD 浮在其上。
-                const coverW = Math.max(w, h * 9 / 16);
-                this.videoNode.getComponent(UITransform).setContentSize(new Size(coverW, h));
+                // 按屏幕宽度等比适配（16:9 素材在竖屏下高度更小），不再按高度放大裁切导致画面过大
+                const fitW = w;
+                const fitH = Math.min(h, fitW * 9 / 16);
+                this.videoNode.getComponent(UITransform).setContentSize(new Size(fitW, fitH));
                 this.videoNode.setPosition(0, 0, 0);
             }
             const hud = this.root.getChildByName('Hud');
@@ -346,17 +351,50 @@ export default class DramaPlayer extends Component {
         return host + '/' + url.replace(/^\/+/, '') + q;
     }
 
+    /** 从 url 推断本地打包资源路径（videos/epNN.mp4 -> resources/videos/epNN） */
+    private localClipPath(url: string): string {
+        const m = /(?:^|\/)videos\/(ep\d+)\.mp4/i.exec(url || '');
+        return m ? 'videos/' + m[1] : '';
+    }
+
     private applySource(url: string): void {
         if (!this.vp || !url) return;
-        url = this.resolveUrl(url);
-        // 切源必须先 stop 再改 remoteURL，否则原生 VideoPlayer 可能继续缓冲旧地址不重新加载
+        // 切源必须先 stop，否则原生 VideoPlayer 可能继续缓冲旧地址不重新加载
+        try { this.vp.stop(); } catch (e) {}
+        if (this.loadTimer) { this.unschedule(this.loadTimer); this.loadTimer = null; }
+        this.setStatus('加载中…');
+        this.buildSubtitles();
+
+        // 引导开场：优先播放 App 包内的本地视频（sanguozhi 原版素材），避免公网限速黑屏
+        const localPath = (this.mode === 'guide') ? this.localClipPath(url) : '';
+        if (localPath) {
+            resources.load(localPath, VideoClip, (err, clip) => {
+                if (err || !clip || !this.vp || !this.vp.isValid) {
+                    // 本地资源缺失时回退到远程
+                    this.applyRemote(url);
+                    return;
+                }
+                this.vp.resourceType = VideoPlayer.ResourceType.LOCAL;
+                this.vp.clip = clip;
+                this.vp.loop = false;
+                this.vp.play();
+                this.setStatus('播放中');
+            });
+            return;
+        }
+        this.applyRemote(url);
+    }
+
+    /** 远程 URL 播放（章节 / 本地资源缺失回退） */
+    private applyRemote(url: string): void {
+        if (!this.vp || !url) return;
+        const fullUrl = this.resolveUrl(url);
         try { this.vp.stop(); } catch (e) {}
         this.vp.resourceType = VideoPlayer.ResourceType.REMOTE;
-        this.vp.remoteURL = url;
+        this.vp.remoteURL = fullUrl;
         this.vp.loop = false;
         this.vp.play();
         this.setStatus('加载中…');
-        this.buildSubtitles();
         // 慢源兜底：若 LOAD_TIMEOUT 秒仍未进入 PLAYING（如公网暂存源限速），自动切下一个备源
         if (this.loadTimer) { this.unschedule(this.loadTimer); this.loadTimer = null; }
         const idx = this.sourceIndex;
@@ -607,8 +645,10 @@ export default class DramaPlayer extends Component {
 
     private buildVideo(): void {
         const vs = viewSize();
-        const coverW = Math.max(vs.width, vs.height * 9 / 16);
-        this.videoNode = this.mk('Video', this.root, 0, 0, coverW, vs.height);
+        // 竖屏开场按屏幕宽度适配（不按高度放大裁切），避免视频被放得过大
+        const fitW = vs.width;
+        const fitH = Math.min(vs.height, fitW * 9 / 16);
+        this.videoNode = this.mk('Video', this.root, 0, 0, fitW, fitH);
         const vert = this.verticalIntro && this.mode === 'guide';
         if (!vert) this.rect(this.videoNode, '#000000', 255);
         this.vp = this.videoNode.addComponent(VideoPlayer);
