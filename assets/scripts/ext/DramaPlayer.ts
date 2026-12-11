@@ -185,7 +185,14 @@ export default class DramaPlayer extends Component {
     /** 关闭播放器 */
     close(fireGuideDone = true): void {
         view.off('canvas-resize', this.layout, this);
-        if (this.vp) { this.vp.stop(); this.vp.node.offAll(); this.vp = null; }
+        if (this.vp) {
+            this.vp.stop();
+            // Cocos 3.8 Node 无 offAll()，用 removeAllListeners 清理事件
+            if (typeof (this.vp.node as any).removeAllListeners === 'function') {
+                (this.vp.node as any).removeAllListeners();
+            }
+            this.vp = null;
+        }
         this.exitBigScreenDom();
         if (this.root && this.root.isValid) this.root.destroy();
         this.root = null; this.videoNode = null; this.progressG = null;
@@ -248,8 +255,8 @@ export default class DramaPlayer extends Component {
     private resolveUrl(url: string): string {
         if (!url) return url;
         if (/^(https?:)?\/\//.test(url)) return url;              // 已是绝对 URL
-        const host = (this.cfg.videoHost || '').replace(/\/+$/, '');
-        if (!host) return url;
+        // 配置未重新导入时兜底到默认本地视频服务，避免相对路径落到预览服务器 7456 导致 404
+        const host = (this.cfg.videoHost || 'http://localhost:8932').replace(/\/+$/, '');
         return host + '/' + url.replace(/^\/+/, '');
     }
 
