@@ -269,9 +269,23 @@ export default class RokMain extends Component {
         // 玩家主城（世界中的城）
         const myCity = this.mk('MyCity', this.mapView, this.cityPos.x, this.cityPos.y, 2000, 2000);
         this.spr(myCity, 'iso_hall', 2000, 2000);
+        // 主城外圈：城墙（石砌墙基 + 顶部城垛），替代原来的椭圆框
         const ring = this.mk('CityRing', this.mapView, this.cityPos.x, this.cityPos.y-200, 2400, 1200);
-        const rg = ring.addComponent(Graphics); rg.strokeColor = new Color().fromHEX('#3AA6FF'); rg.lineWidth = 40;
+        const rg = ring.addComponent(Graphics);
+        // 墙基：深浅两层椭圆描边，做出石砌厚度
+        rg.strokeColor = new Color().fromHEX('#5c5240'); rg.lineWidth = 56;
         rg.ellipse(0, 0, 1200, 500); rg.stroke();
+        rg.strokeColor = new Color().fromHEX('#b8a67a'); rg.lineWidth = 26;
+        rg.ellipse(0, 0, 1200, 500); rg.stroke();
+        // 城垛：沿椭圆均匀分布的小方块（雉堞）
+        const crenelN = 40;
+        for (let i = 0; i < crenelN; i++) {
+            const a = (i / crenelN) * Math.PI * 2;
+            const cx = Math.cos(a) * 1200, cy = Math.sin(a) * 500;
+            const cw = 62, ch = 46;
+            rg.fillColor = new Color().fromHEX('#cbb98c');
+            rg.rect(cx - cw / 2, cy - ch / 2, cw, ch); rg.fill();
+        }
         this.lab(this.mk('CityName', this.mapView, this.cityPos.x, this.cityPos.y+1100, 2200, 300), '维度觉醒·主城', 180, '#FFFFFF');
         // 资源点
         const resDefs = [
@@ -1076,19 +1090,20 @@ export default class RokMain extends Component {
     buildHUD() {
         const vs = this.viewSize();
         this.hudRoot = this.mk('HUD', this.node, 0, 0, vs.width, vs.height);
-        // 最顶部黑条：左侧「价格排行榜」、右侧「价格设置」
+        // 最顶部黑条：半透明浮层；左侧「英雄榜」、右侧「设置」改为图标
         this.topShade = this.mk('TopStrip', this.hudRoot, 0, 0, vs.width, TOP_STRIP_H);
-        this.rect(this.topShade, UITheme.color.bg, 242, 0);
+        this.rect(this.topShade, UITheme.color.bg, 130, 0); // 半透明，让地图透上来
         const stripW = this.topShade.getComponent(UITransform).width;
-        const mkStripBtn = (x: number, text: string, cb: Function) => {
-            const b = this.mk('StripBtn', this.topShade, x, 0, 168, 46);
-            this.rect(b, UITheme.color.slot, 240, 10);
-            this.lab(b, text, 15, UITheme.color.gold);
+        const mkStripIcon = (x: number, icon: string, cb: Function) => {
+            const b = this.mk('StripBtn', this.topShade, x, 0, 58, 58);
+            this.rect(b, UITheme.color.slot, 190, 12);
+            const ico = this.mk('Ico', b, 0, 0, 42, 42);
+            this.spr(ico, icon, 42, 42);
             this.btn(b, cb);
         };
-        mkStripBtn(-stripW / 2 + 96, '英雄榜', () => this.openHeroRank());
-        mkStripBtn(stripW / 2 - 96, '设置', () => this.openSettings());
-        this.serverStatusLabel = this.lab(this.mk('ServerStatus', this.topShade, 0, 0, 220, 30), '离线演示', 13, UITheme.color.dim);
+        mkStripIcon(-stripW / 2 + 48, 'btn_task', () => this.openHeroRank());    // 英雄榜
+        mkStripIcon(stripW / 2 - 48, 'btn_build', () => this.openSettings());   // 设置
+        // 顶部不再显示「离线演示/在线」文字（保留 serverStatusLabel 引用为空，更新逻辑自动跳过）
         // 资源栏透明浮在地图上：头像+VIP+战力+资源图标（整组随顶部安全区定位）
         const topBar = this.mk('TopBar', this.hudRoot, 0, 0, Math.min(vs.width - 24, 1160), 180);
         const avX = -topBar.getComponent(UITransform).width / 2 + 60; // 头像贴左
@@ -1228,8 +1243,8 @@ export default class RokMain extends Component {
         this.worldRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
         this.cityRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
         this.hudRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
-        // 底部菜单贴底；其上是 botBar（含锤子/队列/聊天/小地图）
-        const menuY = UiKit.bottom(MENU_H / 2 + 4);
+        // 底部菜单贴死物理底部（忽略安全区，不留空白）；其上是 botBar（含锤子/队列/聊天/小地图）
+        const menuY = -size.height / 2 + MENU_H / 2;
         this.menuBar.setPosition(0, menuY);
         this.menuBar.getComponent(UITransform).setContentSize(new Size(size.width, MENU_H));
         this.botBar.setPosition(0, menuY + MENU_H / 2 + 116);
