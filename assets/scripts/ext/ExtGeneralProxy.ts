@@ -1,7 +1,8 @@
 import { NetManager } from '../network/socket/NetManager';
 
 export interface HeroRankEntry {
-    rank: number; playerName: string; cfgId: number; level: number; star: number; power: number;
+    rank: number; playerName: string; cfgId: number; name?: string;
+    level: number; star: number; starLv?: number; power: number;
 }
 export interface HeroRankResponse { code: number; msg: { list: HeroRankEntry[] } | null; }
 

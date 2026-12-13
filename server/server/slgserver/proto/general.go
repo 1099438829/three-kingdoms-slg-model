@@ -71,8 +71,10 @@ type GeneralRankEntry struct {
 	Rank       int    `json:"rank"`
 	PlayerName string `json:"playerName"`
 	CfgId      int    `json:"cfgId"`
+	Name       string `json:"name"`
 	Level      int8   `json:"level"`
 	Star       int8   `json:"star"`
+	StarLv     int8   `json:"starLv"`
 	Power      int    `json:"power"`
 }
 

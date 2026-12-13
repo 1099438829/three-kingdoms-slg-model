@@ -9,6 +9,7 @@ import (
 	"slgserver/server/slgserver/model"
 	"slgserver/server/slgserver/proto"
 	"slgserver/server/slgserver/static_conf"
+	"slgserver/server/slgserver/static_conf/general"
 	"slgserver/server/slgserver/static_conf/skill"
 	"sort"
 )
@@ -48,7 +49,7 @@ func (this *General) rank(req *net.WsMsgReq, rsp *net.WsMsgRsp) {
 	// The manager cache is the authoritative current-server view. Only public
 	// progression fields are copied into the response below.
 	for _, g := range mgr.GMgr.All() {
-		if g != nil && g.IsActive() {
+		if g != nil && g.RId > 0 && g.IsActive() {
 			all = append(all, g)
 		}
 	}
@@ -67,11 +68,25 @@ func (this *General) rank(req *net.WsMsgReq, rsp *net.WsMsgRsp) {
 		}
 		return all[i].Id < all[j].Id
 	})
-	if len(all) > limit {
-		all = all[:limit]
+	// 每个玩家只保留最强的一名武将，避免同一玩家占满榜单。
+	seen := make(map[int]bool)
+	top := make([]*model.General, 0, limit)
+	for _, g := range all {
+		if seen[g.RId] {
+			continue
+		}
+		seen[g.RId] = true
+		top = append(top, g)
+		if len(top) >= limit {
+			break
+		}
 	}
-	for i, g := range all {
-		rspObj.List = append(rspObj.List, proto.GeneralRankEntry{Rank: i + 1, PlayerName: mgr.RoleNickName(g.RId), CfgId: g.CfgId, Level: g.Level, Star: g.StarLv, Power: g.GetForce() + g.GetStrategy() + g.GetDefense()})
+	for i, g := range top {
+		name := ""
+		if cfg, ok := general.General.GMap[g.CfgId]; ok {
+			name = cfg.Name
+		}
+		rspObj.List = append(rspObj.List, proto.GeneralRankEntry{Rank: i + 1, PlayerName: mgr.RoleNickName(g.RId), CfgId: g.CfgId, Name: name, Level: g.Level, Star: g.Star, StarLv: g.StarLv, Power: g.GetForce() + g.GetStrategy() + g.GetDefense()})
 	}
 }
 

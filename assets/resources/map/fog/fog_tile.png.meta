@@ -15,8 +15,8 @@
       "id": "6c48a",
       "name": "texture",
       "userData": {
-        "minfilter": "nearest",
-        "magfilter": "nearest",
+        "minfilter": "linear",
+        "magfilter": "linear",
         "wrapModeT": "clamp-to-edge",
         "wrapModeS": "clamp-to-edge",
         "mipfilter": "none",
@@ -54,27 +54,27 @@
         "atlasUuid": "",
         "trimX": 0,
         "trimY": 0,
-        "width": 256,
-        "height": 256,
-        "rawWidth": 256,
-        "rawHeight": 256,
+        "width": 512,
+        "height": 512,
+        "rawWidth": 512,
+        "rawHeight": 512,
         "pixelsToUnit": 100,
         "pivotX": 0.5,
         "pivotY": 0.5,
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -128,
-            -128,
+            -256,
+            -256,
             0,
-            128,
-            -128,
+            256,
+            -256,
             0,
-            -128,
-            128,
+            -256,
+            256,
             0,
-            128,
-            128,
+            256,
+            256,
             0
           ],
           "indexes": [
@@ -87,12 +87,12 @@
           ],
           "uv": [
             0,
-            256,
-            256,
-            256,
+            512,
+            512,
+            512,
             0,
             0,
-            256,
+            512,
             0
           ],
           "nuv": [
@@ -106,13 +106,13 @@
             1
           ],
           "minPos": [
-            -128,
-            -128,
+            -256,
+            -256,
             0
           ],
           "maxPos": [
-            128,
-            128,
+            256,
+            256,
             0
           ]
         }

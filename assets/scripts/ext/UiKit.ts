@@ -11,7 +11,7 @@
  */
 import {
     Node, UITransform, Size, v3, Color, Graphics, Label, Sprite,
-    Button, UIOpacity, tween, view, director,
+    Button, UIOpacity, tween, view, director, EventTouch, sys,
 } from 'cc';
 
 export const UI_LAYER = 33554432; // UI_2D
@@ -52,18 +52,73 @@ export function viewSize(): { width: number; height: number } {
 export interface SafeInsets { top: number; bottom: number; left: number; right: number; }
 export interface SafeBounds extends SafeInsets { width: number; height: number; }
 
-/** Native safe-area values when available, with conservative phone fallbacks. */
+let _safeCache: { w: number; h: number; insets: SafeInsets } | null = null;
+
+/** H5 下优先读 Cocos 注入的 --safe-*，其次用 env(safe-area-inset-*) 探测，返回 CSS 像素。 */
+function cssSafeInsets(): SafeInsets {
+    const zero = { top: 0, bottom: 0, left: 0, right: 0 };
+    try {
+        if (typeof document === 'undefined' || !document.body) return zero;
+        const rootCs = getComputedStyle(document.documentElement);
+        const v = (name: string) => parseFloat(rootCs.getPropertyValue(name)) || 0;
+        const vars = { top: v('--safe-top'), bottom: v('--safe-bottom'), left: v('--safe-left'), right: v('--safe-right') };
+        if (vars.top || vars.bottom || vars.left || vars.right) return vars;
+
+        let probe = document.getElementById('__cc_safe_probe') as HTMLElement;
+        if (!probe) {
+            probe = document.createElement('div');
+            probe.id = '__cc_safe_probe';
+            probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'
+                + 'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';
+            document.body.appendChild(probe);
+        }
+        const cs = getComputedStyle(probe);
+        return {
+            top: parseFloat(cs.paddingTop) || 0,
+            right: parseFloat(cs.paddingRight) || 0,
+            bottom: parseFloat(cs.paddingBottom) || 0,
+            left: parseFloat(cs.paddingLeft) || 0,
+        };
+    } catch (e) { return zero; }
+}
+
+/** 当前设备安全区（设计分辨率单位），供 HUD/弹窗统一避让刘海与手势条。 */
 export function safeInsets(): SafeInsets {
     const s = viewSize();
+    if (_safeCache && _safeCache.w === s.width && _safeCache.h === s.height) return _safeCache.insets;
+
+    const result: SafeInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+    // 1) 引擎安全区（原生返回真实值；H5 读取 --safe-*；非异形屏返回整屏）
     try {
-        const native = (view as any).getSafeAreaRect && (view as any).getSafeAreaRect();
-        if (native && native.width > 0 && native.height > 0) {
-            return { top: Math.max(0, s.height - (native.y + native.height)), bottom: Math.max(0, native.y),
-                left: Math.max(0, native.x), right: Math.max(0, s.width - (native.x + native.width)) };
+        const r: any = (sys as any).getSafeAreaRect ? (sys as any).getSafeAreaRect(false) : null;
+        if (r && r.width > 0 && r.height > 0) {
+            result.top = Math.max(0, s.height - (r.y + r.height));
+            result.bottom = Math.max(0, r.y);
+            result.left = Math.max(0, r.x);
+            result.right = Math.max(0, s.width - (r.x + r.width));
         }
     } catch (e) {}
-    const narrow = Math.min(s.width, s.height) < 500;
-    return narrow ? { top: 30, bottom: 28, left: 10, right: 10 } : { top: 8, bottom: 8, left: 8, right: 8 };
+    // 2) H5：CSS 安全区，按设计分辨率/窗口宽度换算
+    const css = cssSafeInsets();
+    if (css.top || css.bottom || css.left || css.right) {
+        const cssW = typeof window !== 'undefined' ? (window.innerWidth || 0) : 0;
+        const k = cssW > 0 ? s.width / cssW : 1;
+        result.top = Math.max(result.top, css.top * k);
+        result.bottom = Math.max(result.bottom, css.bottom * k);
+        result.left = Math.max(result.left, css.left * k);
+        result.right = Math.max(result.right, css.right * k);
+    } else if (typeof window !== 'undefined' && typeof navigator !== 'undefined') {
+        // 3) 部分 H5 容器不支持 env()：对竖屏触屏设备给出保守留白，避免内容贴边。
+        const touch = 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
+        const portrait = (window.innerHeight || 0) > (window.innerWidth || 0) * 1.5;
+        if (touch && portrait) {
+            const k = window.innerWidth > 0 ? s.width / window.innerWidth : 1;
+            result.top = Math.max(result.top, 22 * k);
+            result.bottom = Math.max(result.bottom, 16 * k);
+        }
+    }
+    _safeCache = { w: s.width, h: s.height, insets: result };
+    return result;
 }
 export function safeBounds(): SafeBounds {
     const s = viewSize(), i = safeInsets();
@@ -157,6 +212,64 @@ export class UiKit {
         op.opacity = 0;
         tween(n).to(0.18, { scale: v3(1, 1, 1) }, { easing: 'backOut' }).start();
         tween(op).to(0.14, { opacity: 255 }).start();
+    }
+
+    // ---------- 交互控件（主流 SLG 设置/开关样式） ----------
+    /** 开关：胶囊底 + 圆点，点击切换。 */
+    static toggle(parent: Node, name: string, x: number, y: number, w: number, h: number,
+                  on: boolean, onChange: (v: boolean) => void): Node {
+        const n = UiKit.node(name, parent, x, y, w, h);
+        let value = on;
+        const draw = () => {
+            const g = n.getComponent(Graphics) || n.addComponent(Graphics);
+            g.clear();
+            g.fillColor = new Color().fromHEX(value ? UITheme.color.green : UITheme.color.disabled);
+            g.roundRect(-w / 2, -h / 2, w, h, h / 2); g.fill();
+            g.fillColor = new Color().fromHEX('#F5EFE0');
+            const knobX = value ? w / 2 - h / 2 : -w / 2 + h / 2;
+            g.circle(knobX, 0, h / 2 - 4); g.fill();
+        };
+        draw();
+        UiKit.button(n, () => { value = !value; draw(); onChange(value); });
+        return n;
+    }
+
+    /** 滑杆：轨道 + 金色进度 + 圆钮，拖动或点击均可调整 0~1。 */
+    static slider(parent: Node, name: string, x: number, y: number, w: number, h: number,
+                  value: number, onChange: (v: number) => void): Node {
+        const n = UiKit.node(name, parent, x, y, w, h);
+        const trackW = w - h;
+        let val = Math.max(0, Math.min(1, value));
+        const g = n.addComponent(Graphics);
+        const draw = () => {
+            g.clear();
+            g.fillColor = new Color().fromHEX(UITheme.color.panelDeep);
+            g.roundRect(-trackW / 2, -4, trackW, 8, 4); g.fill();
+            g.fillColor = new Color().fromHEX(UITheme.color.gold);
+            if (val > 0) { g.roundRect(-trackW / 2, -4, Math.max(8, trackW * val), 8, 4); g.fill(); }
+            g.fillColor = new Color().fromHEX('#F5EFE0');
+            g.circle(-trackW / 2 + trackW * val, 0, h / 2 - 2); g.fill();
+        };
+        const apply = (e: EventTouch) => {
+            const ui = e.getUILocation();
+            const local = n.getComponent(UITransform).convertToNodeSpaceAR(v3(ui.x, ui.y, 0));
+            val = Math.max(0, Math.min(1, (local.x + trackW / 2) / trackW));
+            draw();
+            onChange(val);
+        };
+        n.on(Node.EventType.TOUCH_START, apply, n);
+        n.on(Node.EventType.TOUCH_MOVE, apply, n);
+        draw();
+        return n;
+    }
+
+    /** 顶部分段标题：标题 + 金色短线，用于设置/排行榜等内容分组。 */
+    static sectionTitle(parent: Node, text: string, x: number, y: number, w: number): Label {
+        const l = UiKit.label(UiKit.node('Section', parent, x, y, w, 28), text, UITheme.fs.sub, UITheme.color.gold,
+            Label.HorizontalAlign.LEFT);
+        const line = UiKit.node('SectionLine', parent, x + 36, y - 18, w - 72, 1);
+        UiKit.rect(line, UITheme.color.gold, 70);
+        return l;
     }
 
     // ---------- 布局助手 ----------
