@@ -73,11 +73,13 @@ class ServerSessionImpl {
             w(true);
             return;
         }
-        if (this.handshakeCount > 1) {
-            // 断线自动重连后的握手：服务端连接已重建，需要重新登录并进服
+        // 没有等待者时：断线重连（已进服过）需要重置状态并重新进服；
+        // 首次握手晚于超时（重试成功）时也在此补一次引导。
+        if (this.inRole && this.handshakeCount > 1) {
             this.loggedIn = false;
             this.inRole = false;
-            this.pending = null;
+        }
+        if (!this.inRole && !this.pending) {
             this.bootstrap().catch(() => { /* 重连失败保持离线演示 */ });
         }
     }
