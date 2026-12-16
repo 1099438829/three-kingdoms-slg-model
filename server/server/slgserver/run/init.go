@@ -55,6 +55,7 @@ func Init() {
 	mgr.SkillMgr.Load()
 	mgr.GMgr.Load()
 	mgr.AMgr.Load()
+	mgr.ExtMgr.Load() // 扩展玩法表结构同步 + 缓存载入
 	logic.Init()
 	logic.AfterInit()
 
@@ -81,4 +82,6 @@ func initRouter() {
 	controller.DefaultDrama.InitRouter(MyRouter)
 	controller.DefaultStorylet.InitRouter(MyRouter)
 	controller.DefaultEconomy.InitRouter(MyRouter)
+	// 扩展玩法（道具/锻造/装备/联盟领土/地图扩展）
+	controller.DefaultExt.InitRouter(MyRouter)
 }

@@ -50,6 +50,9 @@ export class ExtItemProxy {
     }
 
     // ===== 请求（服务端权威扣除/校验） =====
+    public requestSync(): void {
+        NetManager.getInstance().send({ name: 'ext.sync', msg: {} });
+    }
     public requestUse(itemId: string, effect: any): void {
         NetManager.getInstance().send({ name: 'ext.item.use', msg: { itemId, effect } });
     }

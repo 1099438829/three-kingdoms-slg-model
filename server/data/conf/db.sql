@@ -339,3 +339,93 @@ CREATE TABLE IF NOT EXISTS `tb_ad_reward_log` (
 -- 地块维度态列（降维冲击压平，兼容旧库用 ALTER）
 ALTER TABLE `tb_national_map` ADD COLUMN IF NOT EXISTS `dimension_level` tinyint NOT NULL DEFAULT 0 COMMENT '地块维度态1=已压平';
 
+
+-- ============================================================================
+-- 扩展玩法（道具/锻造/装备/联盟领土/地图扩展）—— 与 logic/mgr/ext_mgr.go 对应
+-- 服务启动时 ExtMgr.Load() 会用 xorm Sync2 自动建表，此处为等价手工 SQL
+-- 表名带 _<ServerId> 后缀，实际建表请把 ${SID} 替换为 logic.server_id
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS `tb_ext_item_${SID}` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `rid` int unsigned NOT NULL,
+    `item_id` varchar(64) NOT NULL,
+    `count` int NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_rid` (`rid`),
+    UNIQUE KEY `uk_rid_item` (`rid`, `item_id`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '扩展背包（消耗品/材料/图纸/成品装备）';
+
+CREATE TABLE IF NOT EXISTS `tb_ext_equip_${SID}` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `rid` int unsigned NOT NULL,
+    `general_id` int unsigned NOT NULL,
+    `slot` varchar(32) NOT NULL,
+    `equip_id` varchar(64) NOT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_rid` (`rid`),
+    UNIQUE KEY `uk_rid_general_slot` (`rid`, `general_id`, `slot`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '武将装备穿戴';
+
+CREATE TABLE IF NOT EXISTS `tb_ext_union_state_${SID}` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `union_id` int unsigned NOT NULL,
+    `honor` int NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_union` (`union_id`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '联盟领土状态（荣誉）';
+
+CREATE TABLE IF NOT EXISTS `tb_ext_union_tech_${SID}` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `union_id` int unsigned NOT NULL,
+    `tech_id` varchar(64) NOT NULL,
+    `level` int NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_union` (`union_id`),
+    UNIQUE KEY `uk_union_tech` (`union_id`, `tech_id`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '联盟科技等级';
+
+CREATE TABLE IF NOT EXISTS `tb_ext_union_flag_${SID}` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `union_id` int unsigned NOT NULL,
+    `rid` int unsigned NOT NULL,
+    `flag_id` varchar(64) NOT NULL,
+    `x` int NOT NULL DEFAULT 0,
+    `y` int NOT NULL DEFAULT 0,
+    `durability` int NOT NULL DEFAULT 0,
+    `build_end_at` bigint NOT NULL DEFAULT 0,
+    `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_flag_id` (`flag_id`),
+    KEY `idx_union` (`union_id`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '联盟旗帜';
+
+CREATE TABLE IF NOT EXISTS `tb_ext_union_fortress_${SID}` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `union_id` int unsigned NOT NULL,
+    `fortress_id` varchar(64) NOT NULL,
+    `x` int NOT NULL DEFAULT 0,
+    `y` int NOT NULL DEFAULT 0,
+    `level` int NOT NULL DEFAULT 1,
+    `durability` int NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_fortress_id` (`fortress_id`),
+    KEY `idx_union` (`union_id`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '联盟要塞';
+
+CREATE TABLE IF NOT EXISTS `tb_ext_map_owner_${SID}` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `kind` varchar(32) NOT NULL,
+    `node_id` varchar(64) NOT NULL,
+    `union_id` int unsigned NOT NULL DEFAULT 0,
+    `hold_end_at` bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_kind_node` (`kind`, `node_id`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '地图扩展节点占领（关卡/圣地）';
+
+CREATE TABLE IF NOT EXISTS `tb_ext_map_cleared_${SID}` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `region_id` varchar(64) NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_region` (`region_id`)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '地图区域迷雾清除';

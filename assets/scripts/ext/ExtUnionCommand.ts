@@ -5,6 +5,7 @@
  */
 import { EventMgr } from '../utils/EventMgr';
 import { ExtUnionProxy, FlagData } from './ExtUnionProxy';
+import { extPayload } from './ExtPush';
 
 export default class ExtUnionCommand {
     protected static _instance: ExtUnionCommand = null;
@@ -27,7 +28,8 @@ export default class ExtUnionCommand {
         EventMgr.on('ext.union.techUp', this.onTechUp, this);
     }
 
-    private onTerritory(msg: any): void {
+    private onTerritory(packet: any): void {
+        const msg: any = extPayload(packet) || {};
         this._proxy.flags = msg.flags || [];
         this._proxy.fortresses = msg.fortresses || [];
         this._proxy.fields = msg.fields || [];
@@ -39,20 +41,25 @@ export default class ExtUnionCommand {
         EventMgr.emit('ext.union.territoryChanged', {});
     }
 
-    private onFlagBuilt(f: FlagData): void {
+    private onFlagBuilt(packet: any): void {
+        const f: FlagData = extPayload(packet);
+        if (!f || !f.id) return;
         this._proxy.flags.push(f);
         EventMgr.emit('ext.union.flagBuilt.view', f);      // Placer 实例化旗帜
         EventMgr.emit('ext.union.territoryChanged', { flagId: f.id });
         EventMgr.emit('ext.union.view');
     }
 
-    private onFlagDestroyed(msg: { flagId: string }): void {
+    private onFlagDestroyed(packet: any): void {
+        const msg: { flagId: string } = extPayload(packet) || { flagId: '' };
         this._proxy.flags = this._proxy.flags.filter(f => f.id !== msg.flagId);
         EventMgr.emit('ext.union.territoryChanged', msg);
         EventMgr.emit('ext.union.view');
     }
 
-    private onTechUp(msg: { techId: string, level: number, honor: number }): void {
+    private onTechUp(packet: any): void {
+        const msg: { techId: string, level: number, honor: number } = extPayload(packet) || { techId: '', level: 0, honor: 0 };
+        if (!msg.techId) return;
         this._proxy.techs[msg.techId] = msg.level;
         this._proxy.honor = msg.honor;
         EventMgr.emit('ext.union.view');

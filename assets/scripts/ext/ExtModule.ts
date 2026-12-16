@@ -11,10 +11,13 @@ import ExtItemCommand from './ExtItemCommand';
 import ExtUnionCommand from './ExtUnionCommand';
 import ExtMapCommand from './ExtMapCommand';
 import ExtUIRouter from './ExtUIRouter';
+import { NetManager } from '../network/socket/NetManager';
 import { LogicEvent } from '../common/LogicEvent';
 
 export default class ExtModule {
     private static _inited = false;
+    /** 配置加载完成 + Command 注册完毕 */
+    public static ready = false;
 
     public static init(): void {
         if (this._inited) return;
@@ -27,11 +30,19 @@ export default class ExtModule {
             ExtUnionCommand.getInstance();
             ExtMapCommand.getInstance();
             ExtUIRouter.init();
+            this.ready = true;
             EventMgr.emit('ext.ready');
         }).catch((e) => {
             console.error('[ExtModule] config load fail', e);
             EventMgr.emit(LogicEvent.showToast, '扩展配置加载失败');
         });
+    }
+
+    /** 主动向服务端请求扩展模块全量同步（已联网时有效） */
+    public static sync(): void {
+        try {
+            NetManager.getInstance().send({ name: 'ext.sync', msg: {} });
+        } catch (e) { /* 离线忽略 */ }
     }
 
     /** 可回滚性：销毁全部扩展单例（验收清单第14条） */
@@ -41,5 +52,6 @@ export default class ExtModule {
         ExtUnionCommand.destory();
         ExtMapCommand.destory();
         this._inited = false;
+        this.ready = false;
     }
 }

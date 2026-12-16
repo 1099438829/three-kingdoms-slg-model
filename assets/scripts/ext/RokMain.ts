@@ -13,6 +13,12 @@ import LoadingView from './LoadingView';
 import { UiKit, UITheme, viewSize, safeBounds, safeInsets } from './UiKit';
 import { ExtArmyProxy, ArmyCommand, ServerArmy, armyErrorMessage } from './ExtArmyProxy';
 import ExtGeneralProxy, { HeroRankEntry } from './ExtGeneralProxy';
+import ExtModule from './ExtModule';
+import ExtUIRouter from './ExtUIRouter';
+import ExtUnionCommand from './ExtUnionCommand';
+import ExtMapCommand from './ExtMapCommand';
+import { ServerSession } from '../network/ServerSession';
+import { extPayload } from './ExtPush';
 import { GameSettings } from './GameSettings';
 import { EventMgr } from '../utils/EventMgr';
 const { ccclass } = _decorator;
@@ -153,6 +159,7 @@ export default class RokMain extends Component {
     private rankLoading = false;
     private seenServerReports = new Set<number>();
     private serverSyncPending = false;
+    private serverBootstrapping = false;
     public enableServerArmy(armyId: number, cityId?: number): void {
         this.serverArmyId = Math.max(0, Math.floor(armyId || 0));
         this.serverCityId = Math.max(0, Math.floor(cityId || 0));
@@ -165,6 +172,12 @@ export default class RokMain extends Component {
         try { if (profiler && (profiler as any).hideStats) (profiler as any).hideStats(); } catch (e) {}
         EventMgr.on('ext.army.updated', this.onServerArmyPush, this);
         EventMgr.on('ext.warReport.updated', this.onServerWarPush, this);
+        EventMgr.on('server.session.ready', this.onServerSessionReady, this);
+        EventMgr.on('ext.gold.sync', this.onServerGoldSync, this);
+        // 扩展模块（道具/锻造/装备/联盟领土/地图扩展）：加载三张配置并注册 ext.* 协议监听
+        ExtModule.init();
+        // 配置就绪后再联机，保证服务端推送能被扩展 Command 正确接收
+        EventMgr.on('ext.ready', this.bootstrapServer, this);
         // 1) 启动即显示全屏加载页，盖住主界面与视频层
         LoadingView.show();
         LoadingView.setProgress(0.05);
@@ -204,7 +217,42 @@ export default class RokMain extends Component {
             this.log('欢迎来到维度觉醒。点击资源点采集，点击野蛮人攻击。');
             this.node.on(Node.EventType.MOUSE_WHEEL, this.onMouseWheel, this);
             (window as any).__ROK__ = this;
+            // 若扩展配置已就绪（ext.ready 早于本阶段触发），补一次联机引导
+            if (ExtModule.ready) this.bootstrapServer();
         });
+    }
+
+    /** 联机引导：连接 → 登录/注册 → 进入服务器 → ext 全量同步；失败自动退回离线演示 */
+    private bootstrapServer(): void {
+        if (this.serverBootstrapping) return;
+        this.serverBootstrapping = true;
+        ServerSession.bootstrap().then((ok) => {
+            if (ok) this.log('已连接服务器：' + (ServerSession.role ? ServerSession.role.nickName : '') + '（服务端权威模式）');
+            else this.log('未连接服务器，当前为离线演示模式。');
+        });
+    }
+
+    /** 进服完成（含扩展数据同步）：自动切入服务端权威出征模式 */
+    private onServerSessionReady(snap: any): void {
+        const city = ServerSession.city;
+        if (this.serverArmyId <= 0 && city && city.cityId) {
+            this.enableServerArmy(0, Number(city.cityId));
+        }
+        if (ServerSession.roleRes) {
+            this.res.gold = Number(ServerSession.roleRes.gold || 0);
+            this.updateRes();
+        }
+        this.log('服务器会话就绪：' + (snap && snap.nickName ? snap.nickName : ''));
+    }
+
+    /** 服务端金币权威同步（ext.gold.sync 推送） */
+    private onServerGoldSync(packet: any): void {
+        if (!ServerSession.inRole) return;
+        const gold = Number(extPayload(packet) || 0);
+        if (Number.isFinite(gold)) {
+            this.res.gold = gold;
+            this.updateRes();
+        }
     }
 
     loadSprites(): Promise<void> {
@@ -604,7 +652,9 @@ export default class RokMain extends Component {
     hideSel() { if (this.selPanel) this.selPanel.active = false; this.selTarget = null; }
 
     private onServerArmyPush(packet: any): void {
-        const army = packet?.body?.msg?.army || packet?.msg?.army || packet?.army;
+        // 服务端 army.push 负载为 proto.Army 本体；同时兼容 { army: ... } 包装
+        const payload: any = extPayload(packet);
+        const army = payload ? (payload.army || (payload.id !== undefined && payload.cityId !== undefined ? payload : null)) : null;
         if (army && Number(army.id) === this.serverArmyId) {
             this.serverArmy = army;
             this.syncServerArmy(Number(army.cityId || 0));
@@ -1154,7 +1204,12 @@ export default class RokMain extends Component {
         if (b.kind === 'iso_forge') {
             const ironCost = 5 + this.forgeLevel * 2;
             const goldCost = 5000 + this.forgeLevel * 2500;
-            mkBtn('Fg', 0, -62, '锻造装备', '#F5C542', () => this.craftEquipment(b), this.materials.iron >= ironCost && this.res.gold >= goldCost);
+            mkBtn('Fg', -100, -62, '锻造装备', '#F5C542', () => this.craftEquipment(b), this.materials.iron >= ironCost && this.res.gold >= goldCost);
+            mkBtn('ExtFg', 100, -62, '服务端锻造', '#3B6F9C', () => {
+                if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
+                ExtModule.sync();
+                ExtUIRouter.open({ name: 'Forge' });
+            }, true);
             this.lab(this.mk('FgInfo', this.buildPanel, 0, -115, 500, 34), `装备 Lv.${this.forgeLevel} · 铁锭${ironCost} · 金币${goldCost}\n全统帅攻击/防御 +${this.forgeLevel * 2}%`, 14, '#B8C4D0');
         }
         if (b.kind === 'iso_academy') {
@@ -1569,6 +1624,30 @@ export default class RokMain extends Component {
                     this.bag[k]--; this.res[k] += 1000; this.updateRes(); this.log(`使用${names[k]}道具 +1000`);
                     this.openModule('bag');
                 }, this.bag[k] > 0));
+            // 服务端权威背包 / 铁匠铺（ext.item.* / ext.forge.*）
+            const extOpen = (name: string) => {
+                if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
+                ExtModule.sync();
+                ExtUIRouter.open({ name });
+            };
+            const mkExtBtn = (x: number, text: string, cb: () => void) => {
+                const b = this.mk('ExtBtn' + text, panel, x, -250, 168, 50);
+                this.rect(b, '#3B6F9C', 245, 10);
+                this.lab(b, text, 14, '#FFFFFF');
+                this.btn(b, cb);
+            };
+            mkExtBtn(-176, '服务端背包', () => extOpen('ItemBag'));
+            mkExtBtn(0, '铁匠铺', () => extOpen('Forge'));
+            mkExtBtn(176, '统帅装备', () => {
+                if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
+                ExtGeneralProxy.getInstance().myGenerals().then(res => {
+                    const list = res && res.msg && res.msg.generals ? res.msg.generals : [];
+                    const gid = list.length ? Number(list[0].id) : 0;
+                    if (!gid) { this.log('暂无可用武将，先招募武将后再穿戴装备。'); return; }
+                    ExtModule.sync();
+                    ExtUIRouter.open({ name: 'GeneralEquip', generalId: gid });
+                }).catch(() => this.log('武将列表获取失败，请检查服务器连接。'));
+            });
         } else if (kind === 'activity') {
             // 活动中心：竞技场 / 寻宝 / 世界BOSS / 每日试炼 / 签到
             const tabs: [string, string][] = [['arena', '竞技场'], ['treasure', '寻宝'], ['boss', '世界BOSS'], ['trial', '试炼'], ['sign', '签到']];
@@ -1696,6 +1775,17 @@ export default class RokMain extends Component {
                 this.closeModule(); if (this.inCity) this.toggleCity();
                 this.buildFlagMode = true; this.log('点击地图空地放置联盟旗帜');
             });
+            // 服务端联盟领土（ext.union.*）：旗帜/要塞/科技/荣誉
+            this.moduleAction('UnionTerritory', -155, '联盟领土（服务端：旗帜 / 要塞 / 科技）', () => {
+                if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
+                if (ServerSession.inRole) ExtUnionCommand.getInstance().proxy.requestTerritory();
+                ExtUIRouter.open({ name: 'UnionTerritory' });
+            }, ExtModule.ready);
+            this.moduleAction('MapExtSync', -255, '同步地图扩展状态（关卡 / 圣地 / 迷雾）', () => {
+                if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
+                ExtMapCommand.getInstance().proxy.requestMapExt();
+                this.log('已请求地图扩展状态同步');
+            }, ExtModule.ready);
         } else if (kind === 'task') {
             // 任务分页：成长 / 每日 / 主线
             const tabs: [string, string][] = [['grow', '成长'], ['daily', '每日'], ['main', '主线']];

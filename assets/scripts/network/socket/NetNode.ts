@@ -67,9 +67,14 @@ export class NetNode {
 
     public connect(options: NetConnectOptions): boolean {
         console.log(`NetNode connect socket:`,options);
+        if (!options) {
+            // 未配置连接参数（离线演示模式）：不做任何连接，避免空指针异常
+            return false;
+        }
         if (this._socket && this._state == NetNodeState.Closed) {
             this._state = NetNodeState.Connecting;
             if (!this._socket.connect(options)) {
+                this._state = NetNodeState.Closed;   // 建连失败回退状态，允许后续重试
                 this.updateNetTips(NetTipsType.Connecting, false);
                 return false;
             }
@@ -115,12 +120,8 @@ export class NetNode {
     protected onGetKey(){
         this._state = NetNodeState.Working;
 
-        // if(this._connectOptions.type == NetNodeType.BaseServer){
-            
-        // }else{
-        //     this.onChecked();
-        // }
-
+        // 握手完成：触发 onChecked（把连接期间排队的请求补发出去），再通知业务层可登录
+        EventMgr.emit(NetEvent.ServerHandShake);
         EventMgr.emit(NetEvent.ServerCheckLogin);
         
     }
@@ -336,6 +337,11 @@ export class NetNode {
         } 
         
         else if(this._state == NetNodeState.Closed){
+            if (!this._connectOptions) {
+                // 离线演示模式（从未 connect 过）：直接丢弃请求，避免堆积后联网时误发旧请求
+                console.warn('[NetNode] offline, drop request:', obj.rspName);
+                return false;
+            }
             this.connect(this._connectOptions);
             this._requests.push(obj);
         }

@@ -28,5 +28,19 @@ export class ExtGeneralProxy {
             return Promise.reject(e);
         }
     }
+
+    /** 我的武将列表（服务端 general.myGenerals），供装备面板取 generalId */
+    myGenerals(): Promise<{ code: number; msg: { generals: any[] } | null }> {
+        try {
+            return NetManager.getInstance().send({ name: 'general.myGenerals', msg: {} }).then((packet: any) => {
+                const raw = packet && packet.rsp ? packet.rsp : {};
+                const code = raw.code !== undefined ? Number(raw.code) : 0;
+                const value = raw.msg && raw.msg.generals ? raw.msg : null;
+                return { code, msg: value };
+            });
+        } catch (e) {
+            return Promise.reject(e);
+        }
+    }
 }
 export default ExtGeneralProxy;

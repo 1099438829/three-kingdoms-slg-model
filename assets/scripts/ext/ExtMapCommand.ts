@@ -3,6 +3,7 @@
  */
 import { EventMgr } from '../utils/EventMgr';
 import { ExtMapProxy, NodeOwner } from './ExtMapProxy';
+import { extPayload } from './ExtPush';
 
 export default class ExtMapCommand {
     protected static _instance: ExtMapCommand = null;
@@ -24,18 +25,23 @@ export default class ExtMapCommand {
         EventMgr.on('ext.map.regionClear', this.onRegionClear, this);
     }
 
-    private onState(msg: { owners: NodeOwner[], cleared: string[] }): void {
-        msg.owners.forEach(o => { this._proxy.owners[`${o.kind}_${o.id}`] = o; });
-        msg.cleared.forEach(r => this._proxy.clearedRegions.add(r));
+    private onState(packet: any): void {
+        const msg: { owners?: NodeOwner[], cleared?: string[] } = extPayload(packet) || {};
+        (msg.owners || []).forEach(o => { this._proxy.owners[`${o.kind}_${o.id}`] = o; });
+        (msg.cleared || []).forEach(r => this._proxy.clearedRegions.add(r));
         EventMgr.emit('ext.map.view');
     }
 
-    private onOwner(o: NodeOwner): void {
+    private onOwner(packet: any): void {
+        const o: NodeOwner = extPayload(packet);
+        if (!o || !o.kind) return;
         this._proxy.owners[`${o.kind}_${o.id}`] = o;
         EventMgr.emit('ext.map.owner.view', o);   // MapRegionManager 换边框色
     }
 
-    private onRegionClear(msg: { regionId: string }): void {
+    private onRegionClear(packet: any): void {
+        const msg: { regionId: string } = extPayload(packet) || { regionId: '' };
+        if (!msg.regionId) return;
         this._proxy.clearedRegions.add(msg.regionId);
         EventMgr.emit('ext.map.fogClear', msg);   // MapRegionManager.clearFog
     }

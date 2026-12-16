@@ -73,13 +73,16 @@ func (this*Router) Group(prefix string) *Group{
 }
 
 func (this*Router) Run(req *WsMsgReq, rsp *WsMsgRsp) {
+	// 支持多段协议名：第一段为分组前缀，其余段整体作为消息名。
+	// 例：army.myList -> prefix=army, msgName=myList
+	//     ext.item.use -> prefix=ext, msgName=item.use
 	name := req.Body.Name
 	msgName := name
 	sArr := strings.Split(name, ".")
 	prefix := ""
-	if len(sArr) == 2{
+	if len(sArr) >= 2 {
 		prefix = sArr[0]
-		msgName = sArr[1]
+		msgName = strings.Join(sArr[1:], ".")
 	}
 
 	for _, g := range this.groups {

@@ -1,8 +1,10 @@
 package controller
 
 import (
+	"fmt"
 	"github.com/goinggo/mapstructure"
 	"go.uber.org/zap"
+	"math/rand"
 	"slgserver/constant"
 	"slgserver/db"
 	"slgserver/log"
@@ -24,9 +26,54 @@ func (this*Account) InitRouter(r *net.Router) {
 	g := r.Group("account").Use(middleware.ElapsedTime(), middleware.Log())
 
 	g.AddRouter("login", this.login)
+	g.AddRouter("register", this.register)
 	g.AddRouter("reLogin", this.reLogin)
 	g.AddRouter("logout", this.logout, middleware.CheckLogin())
 	g.AddRouter("serverList", this.serverList, middleware.CheckLogin())
+}
+
+// register 账号注册：校验用户名/密码 → 写 tb_user_info（密码加盐 md5）
+func (this *Account) register(req *net.WsMsgReq, rsp *net.WsMsgRsp) {
+	reqObj := &proto.RegisterReq{}
+	rspObj := &proto.RegisterRsp{}
+	mapstructure.Decode(req.Body.Msg, reqObj)
+	rsp.Body.Msg = rspObj
+
+	if len(reqObj.Username) < 4 || len(reqObj.Username) > 20 || len(reqObj.Password) < 4 {
+		rsp.Body.Code = constant.InvalidParam
+		return
+	}
+
+	user := &model.User{}
+	ok, err := db.MasterDB.Table(user).Where("username=?", reqObj.Username).Get(user)
+	if err != nil {
+		log.DefaultLog.Error("register db error", zap.Error(err))
+		rsp.Body.Code = constant.DBError
+		return
+	}
+	if ok {
+		rsp.Body.Code = constant.UserExist
+		return
+	}
+
+	now := time.Now()
+	passcode := fmt.Sprintf("%x", rand.Int31())
+	user = &model.User{
+		Username: reqObj.Username,
+		Passcode: passcode,
+		Passwd:   util.Password(reqObj.Password, passcode),
+		Hardware: reqObj.Hardware,
+		Ctime:    now,
+		Mtime:    now,
+	}
+	if _, err := db.MasterDB.Insert(user); err != nil {
+		log.DefaultLog.Error("register insert error", zap.Error(err))
+		rsp.Body.Code = constant.DBError
+		return
+	}
+	rspObj.UId = user.UId
+	rspObj.Username = user.Username
+	rsp.Body.Code = constant.OK
 }
 
 func (this*Account) login(req *net.WsMsgReq, rsp *net.WsMsgRsp) {

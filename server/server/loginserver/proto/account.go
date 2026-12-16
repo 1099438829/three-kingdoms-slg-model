@@ -14,6 +14,18 @@ type LoginRsp struct {
 	UId			int			`json:"uid"`
 }
 
+// RegisterReq 账号注册（WS 直连，客户端首次登录自动建号）
+type RegisterReq struct {
+	Username 	string    	`json:"username"`
+	Password 	string    	`json:"password"`
+	Hardware	string		`json:"hardware"`
+}
+
+type RegisterRsp struct {
+	UId			int			`json:"uid"`
+	Username 	string    	`json:"username"`
+}
+
 type ReLoginReq struct {
 	Session 	string	`json:"session"`
 	Ip			string	`json:"ip"`

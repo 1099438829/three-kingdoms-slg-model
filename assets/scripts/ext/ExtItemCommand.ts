@@ -8,6 +8,7 @@ import { EventMgr } from '../utils/EventMgr';
 import { ExtItemProxy } from './ExtItemProxy';
 import { LogicEvent } from '../common/LogicEvent';
 import { ExtConfig } from './ExtConfig';
+import { extPayload } from './ExtPush';
 
 export default class ExtItemCommand {
     protected static _instance: ExtItemCommand = null;
@@ -30,8 +31,9 @@ export default class ExtItemCommand {
     }
 
     /** 服务端背包全量/增量回包 */
-    private onItemUpdate(msg: { bag: Record<string, number>, used?: { itemId: string, effect: any } }): void {
-        this._proxy.bag = msg.bag;
+    private onItemUpdate(packet: any): void {
+        const msg: { bag?: Record<string, number>, used?: { itemId: string, effect: any } } = extPayload(packet) || {};
+        this._proxy.bag = msg.bag || {};
         if (msg.used && msg.used.effect?.type === 'speedup') {
             // 原队列Logic新增监听此事件自行减时（原函数不改）
             EventMgr.emit('ext.speedup', msg.used.effect);
@@ -39,13 +41,19 @@ export default class ExtItemCommand {
         EventMgr.emit('ext.item.view', msg);   // 背包/铁匠铺视图刷新
     }
 
-    private onEquipUpdate(msg: { generalId: number, slots: Record<string, string> }): void {
-        this._proxy.equipped[msg.generalId] = msg.slots;
+    private onEquipUpdate(packet: any): void {
+        const msg: { generalId?: number, slots?: Record<string, string> } = extPayload(packet) || {};
+        if (!msg.generalId) return;
+        this._proxy.equipped[msg.generalId] = msg.slots || {};
         const bonus = this._proxy.activeSetBonus(msg.generalId);
         // 战报标注：WarReportDesItemLogic 追加的 EquipBonusTag 读取
         EventMgr.emit('ext.equip.bonus', { generalId: msg.generalId, bonus, attrs: this._proxy.equipAttrs(msg.generalId) });
         EventMgr.emit('ext.equip.view', msg);
     }
 
-    private onGoldSync(gold: number): void { this._proxy.gold = gold; }
+    private onGoldSync(packet: any): void {
+        const v = extPayload(packet);
+        this._proxy.gold = Number(v || 0);
+        EventMgr.emit('ext.gold.view', this._proxy.gold);
+    }
 }
