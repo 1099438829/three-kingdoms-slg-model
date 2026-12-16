@@ -31,8 +31,15 @@ const TOP_STRIP_H = 88; // 最顶部黑条高度（放价格排行榜/价格设�
 
 interface MapObj { id: string; kind: string; node: Node; x: number; y: number; level: number; amount: number; data?: any; }
 interface March { id: number; unit: Node; line: Graphics; from: Vec2; to: Vec2; t: number; dur: number; target: MapObj | null; action: string; returning: boolean; troops: number; gathered: number; loadCap: number; gatherRate: number; gathering: boolean; prog: Node | null; cart: Node | null; server?: boolean; serverArmyId?: number; }
-interface BuildJob { kind: string; name: string; targetLevel: number; endAt: number; }
+interface BuildJob { kind: string; name: string; targetLevel: number; endAt: number; startAt?: number; server?: boolean; }
 interface TrainJob { count: number; endAt: number; }
+// 客户端建筑 → 服务端城内设施类型（server/data/conf/json/facility/facility.json）
+const FACILITY_BY_KIND: Record<string, number> = {
+    iso_hall: 0, iso_lumber: 17, iso_farm: 19, iso_quarry: 20,
+    iso_gold: 21, iso_barracks: 5, iso_forge: 18, iso_academy: 13, iso_alliance: 22,
+};
+const KIND_BY_FACILITY: Record<number, string> = {};
+for (const k of Object.keys(FACILITY_BY_KIND)) KIND_BY_FACILITY[FACILITY_BY_KIND[k]] = k;
 // ROK 1:1 采集：每兵负载（攻城车>步兵>弓兵>骑兵），与兵种等级无关的基础排序
 const LOAD_PER_TROOP: Record<string, number> = { '步兵': 12, '弓兵': 10, '骑兵': 8, '攻城车': 15 };
 // ROK 基础采集速率：每小时采集量只与采集速度%有关（与部队规模/资源点等级无关）
@@ -142,7 +149,15 @@ export default class RokMain extends Component {
     queueNode: Node = null; chatNode: Node = null; minimapG: Graphics = null;
     selPanel: Node = null; selTarget: MapObj | null = null;
     buildPanel: Node = null;
-    cityBuildings: { kind: string; node: Node; level: number; x: number; y: number }[] = [];
+    buildPanelKind = '';
+    bp: any = null; // 建筑面板节点引用（局部刷新，不重建节点）
+    queueBg: Graphics = null; queueBarG: Graphics = null; queueLabel: Label = null;
+    // 服务端城池权威数据（设施等级 / 升级队列 / 服务器时间校准）
+    private serverFacilities: any[] = [];
+    private serverQueue: any[] = [];
+    private serverTimeOffset = 0;
+    private citySyncPending = false;
+    cityBuildings: { kind: string; node: Node; level: number; x: number; y: number; lvLabel?: Label; prog?: Node; progG?: Graphics; name?: string }[] = [];
     buildJob: BuildJob | null = null;
     trainJob: TrainJob | null = null;
     dailyDate = '';
@@ -173,7 +188,11 @@ export default class RokMain extends Component {
         EventMgr.on('ext.army.updated', this.onServerArmyPush, this);
         EventMgr.on('ext.warReport.updated', this.onServerWarPush, this);
         EventMgr.on('server.session.ready', this.onServerSessionReady, this);
+        EventMgr.on('server.city.updated', this.onServerCityUpdated, this);
         EventMgr.on('ext.gold.sync', this.onServerGoldSync, this);
+        // 城池升级队列 / 设施等级：服务端通过 WebSocket 实时推送，客户端局部刷新
+        EventMgr.on('city.queue.push', this.onServerQueuePush, this);
+        EventMgr.on('city.facility.update', this.onServerFacilityUpdate, this);
         // 扩展模块（道具/锻造/装备/联盟领土/地图扩展）：加载三张配置并注册 ext.* 协议监听
         ExtModule.init();
         // 配置就绪后再联机，保证服务端推送能被扩展 Command 正确接收
@@ -243,6 +262,13 @@ export default class RokMain extends Component {
             this.updateRes();
         }
         this.log('服务器会话就绪：' + (snap && snap.nickName ? snap.nickName : ''));
+        // 拉取主城设施等级与升级队列（服务端权威）
+        this.syncCityFromServer();
+    }
+
+    /** 服务端城市数据更新（role.myCity 回包） */
+    private onServerCityUpdated(): void {
+        this.syncCityFromServer();
     }
 
     /** 服务端金币权威同步（ext.gold.sync 推送） */
@@ -1159,68 +1185,171 @@ export default class RokMain extends Component {
             const nm = this.mk('N', b, 0, -95, 116, 26);
             this.rect(nm, UITheme.color.bg, 170, 13);
             this.lab(this.mk('NT', nm, 0, 0, 110, 22), name, 14, UITheme.color.text);
-            const rec = { kind: spr, node: b, level: 1, x, y, lvLabel: lvl, name } as any;
+            // 升级进度条（默认隐藏，升级中由局部刷新更新进度）
+            const prog = this.mk('Prog', b, 0, -116, 96, 8);
+            const progG = prog.addComponent(Graphics);
+            prog.active = false;
+            const rec = { kind: spr, node: b, level: 1, x, y, lvLabel: lvl, name, prog, progG } as any;
             this.cityBuildings.push(rec);
             b.on(Node.EventType.TOUCH_END, (e: EventTouch) => { e.propagationStopped = true; this.openBuilding(rec); }, this);
         });
     }
 
     openBuilding(b: any) {
-        if (this.buildPanel) this.buildPanel.destroy();
+        // 点击建筑：同一建筑只做局部刷新，不重建面板（页面不刷新）；
+        // 切换建筑时才重建面板内容。所有升级进度由 WebSocket 推送局部更新。
+        if (this.buildPanel && this.buildPanel.isValid && this.buildPanelKind === b.kind) {
+            this.updateBuildingPanel(b);
+        } else {
+            this.buildBuildingPanel(b);
+        }
+        if (this.onlineCityId > 0) this.syncCityFromServer();
+    }
+
+    /** 构建建筑面板（仅在首次打开 / 切换建筑时执行） */
+    private buildBuildingPanel(b: any) {
+        if (this.buildPanel && this.buildPanel.isValid) this.buildPanel.destroy();
+        this.buildPanelKind = b.kind;
         const bpW = Math.min(560, this.viewSize().width - 24);
         this.buildPanel = this.mk('BPanel', this.hudRoot, 0, UiKit.bottom(Math.max(280, this.viewSize().height * 0.28)), bpW, 300);
         this.rect(this.buildPanel, UITheme.color.panelAlt, 240, UITheme.radius.panel);
         this.animatePanel(this.buildPanel);
-        this.lab(this.mk('T', this.buildPanel, -80, 115, 360, 38), `${b.name} Lv.${b.level}`, 24, UITheme.color.gold);
-        const cost = b.level * 2000;
-        const duration = Math.round(60 * Math.pow(2.2, b.level - 1));
-        const busy = !!this.buildJob;
-        const maxed = b.level >= 10;
-        const afford = this.res.food >= cost && this.res.wood >= cost;
-        const status = this.buildJob
-            ? `建造中：${this.buildJob.name} → Lv.${this.buildJob.targetLevel} · ${this.formatDuration((this.buildJob.endAt - Date.now()) / 1000)}`
-            : maxed ? '建筑已满级' : `升级消耗：食物${cost} 木材${cost} · ${this.formatDuration(duration)}`;
-        this.lab(this.mk('D', this.buildPanel, 0, 68, 500, 34), status, 16, this.buildJob ? '#7FDBFF' : '#B8C4D0');
+        const title = this.lab(this.mk('T', this.buildPanel, -80, 115, 360, 38), `${b.name} Lv.${b.level}`, 24, UITheme.color.gold);
+        const status = this.lab(this.mk('D', this.buildPanel, 0, 68, 500, 34), '', 16, '#B8C4D0');
+        const buttons: Record<string, any> = {};
         const mkBtn = (name: string, x: number, y: number, text: string, hex: string, cb: () => void, enabled = true) => {
             const n = this.mk(name, this.buildPanel, x, y, 150, 52);
             this.rect(n, enabled ? hex : '#394650', 255, 10);
-            this.lab(n, text, 16, enabled ? '#FFFFFF' : '#8FB0B8');
-            if (enabled) this.btn(n, cb);
+            const l = this.lab(n, text, 16, enabled ? '#FFFFFF' : '#8FB0B8');
+            // 始终挂载点击监听，启用状态由 setButtonState 控制（避免重建节点）
+            this.btn(n, cb);
+            const rec = { node: n, label: l, hex };
+            buttons[name] = rec;
+            this.setButtonState(rec, enabled, text);
+            return rec;
         };
-        mkBtn('Up', -110, 12, maxed ? '已满级' : '升级', '#2E6FD8', () => { if (this.startBuildingUpgrade(b)) this.openBuilding(b); }, !busy && !maxed && afford);
-        if (this.buildJob) mkBtn('Speed', 110, 12, `加速 ×${this.speedups}`, '#B8860B', () => { this.useBuildSpeedup(); this.openBuilding(b); }, this.speedups > 0);
+        const refs: any = { b, title, status, buttons, extra: {} };
+
+        mkBtn('Up', -110, 12, '升级', '#2E6FD8', () => {
+            if (!this.startBuildingUpgrade(refs.b)) return;
+            this.updateBuildingPanel(refs.b);
+        }, true);
+        mkBtn('Speed', 110, 12, '加速', '#B8860B', () => {
+            if (this.useBuildSpeedup()) this.updateBuildingPanel(refs.b);
+        }, false);
+
         if (b.kind === 'iso_barracks') {
-            const remain = this.trainJob ? this.formatDuration((this.trainJob.endAt - Date.now()) / 1000) : '空闲';
-            mkBtn('Tr', -170, -62, this.trainJob ? '征兵中' : '征兵 500', '#C43A2A', () => { if (this.startTraining()) this.openBuilding(b); }, !this.trainJob && this.res.food >= 1000 && this.troops < this.troopCap());
+            mkBtn('Tr', -170, -62, '征兵 500', '#C43A2A', () => {
+                if (!this.startTraining()) return;
+                this.updateBuildingPanel(refs.b);
+            }, true);
             mkBtn('Heal', 0, -62, '治疗 200', '#3B6F9C', () => {
                 if (this.hospital <= 0) { this.log(`医院无伤兵（${this.hospital}/${this.hospitalCap}）。`); return; }
                 const n = Math.min(this.hospital, 200, this.troopCap() - this.troops);
                 if (n <= 0) { this.log('兵力已满，无法治疗。'); return; }
                 this.hospital -= n; this.troops += n; this.updateTroopLabel(); this.saveGame();
-                this.log(`治疗 ${n} 名伤兵。剩余 ${this.hospital}/${this.hospitalCap}`); this.openBuilding(b);
-            }, this.hospital > 0 && this.troops < this.troopCap());
-            this.lab(this.mk('Hosp', this.buildPanel, 170, -62, 140, 52), `医院 ${this.hospital}/${this.hospitalCap}\n征兵 ${remain}`, 13, '#B8C4D0');
+                this.log(`治疗 ${n} 名伤兵。剩余 ${this.hospital}/${this.hospitalCap}`);
+                this.updateBuildingPanel(refs.b);
+            }, true);
+            refs.extra.hosp = this.lab(this.mk('Hosp', this.buildPanel, 170, -62, 140, 52), '', 13, '#B8C4D0');
         }
         if (b.kind === 'iso_forge') {
-            const ironCost = 5 + this.forgeLevel * 2;
-            const goldCost = 5000 + this.forgeLevel * 2500;
-            mkBtn('Fg', -100, -62, '锻造装备', '#F5C542', () => this.craftEquipment(b), this.materials.iron >= ironCost && this.res.gold >= goldCost);
+            mkBtn('Fg', -100, -62, '锻造装备', '#F5C542', () => this.craftEquipment(refs.b), true);
             mkBtn('ExtFg', 100, -62, '服务端锻造', '#3B6F9C', () => {
                 if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
                 ExtModule.sync();
                 ExtUIRouter.open({ name: 'Forge' });
             }, true);
-            this.lab(this.mk('FgInfo', this.buildPanel, 0, -115, 500, 34), `装备 Lv.${this.forgeLevel} · 铁锭${ironCost} · 金币${goldCost}\n全统帅攻击/防御 +${this.forgeLevel * 2}%`, 14, '#B8C4D0');
+            refs.extra.fgInfo = this.lab(this.mk('FgInfo', this.buildPanel, 0, -115, 500, 34), '', 14, '#B8C4D0');
         }
         if (b.kind === 'iso_academy') {
             mkBtn('Tech', 0, -62, '学院科技', '#5B7040', () => this.openResearch(), true);
-            this.lab(this.mk('TechInfo', this.buildPanel, 0, -115, 500, 34),
-                `经济 Lv.${this.research.economy} · 军事 Lv.${this.research.military} · 后勤 Lv.${this.research.logistics}\n科技提供产出/攻击/兵力上限加成`, 13, UITheme.color.sub);
+            refs.extra.techInfo = this.lab(this.mk('TechInfo', this.buildPanel, 0, -115, 500, 34), '', 13, UITheme.color.sub);
         }
         const cl = this.mk('Cl', this.buildPanel, 235, 115, 50, 40);
         this.rect(cl, '#684744', 255, 8); this.lab(cl, '×', 22);
-        this.btn(cl, () => { this.buildPanel.destroy(); this.buildPanel = null; });
+        this.btn(cl, () => this.closeBuildingPanel());
+        this.bp = refs;
+        this.updateBuildingPanel(b);
     }
+
+    /** 局部刷新建筑面板（只改文本/颜色/按钮可用态，不销毁重建节点） */
+    private updateBuildingPanel(b?: any) {
+        const refs = this.bp;
+        if (!refs || !this.buildPanel || !this.buildPanel.isValid) return;
+        const target = b || refs.b;
+        if (!target) return;
+        refs.b = target;
+        const lv = target.level;
+        const maxed = lv >= 10;
+        const cost = lv * 2000;
+        const duration = Math.round(60 * Math.pow(2.2, lv - 1));
+        const job = this.buildJob;
+        const busy = !!job;
+        const online = this.onlineCityId > 0;
+        if (refs.title) refs.title.string = `${target.name} Lv.${lv}`;
+        let status: string;
+        if (job) {
+            const remain = this.formatDuration((job.endAt - this.serverNow()) / 1000);
+            status = `建造中：${job.name} → Lv.${job.targetLevel} · ${remain}`;
+        } else if (maxed) {
+            status = '建筑已满级';
+        } else {
+            status = `升级消耗：食物${cost} 木材${cost} · ${this.formatDuration(duration)}`;
+        }
+        if (refs.status) {
+            refs.status.string = status;
+            refs.status.color = new Color().fromHEX(job ? '#7FDBFF' : '#B8C4D0');
+        }
+        const afford = this.res.food >= cost && this.res.wood >= cost;
+        this.setButtonState(refs.buttons['Up'], !busy && !maxed && afford && !this.citySyncPending, maxed ? '已满级' : '升级');
+        // 加速按钮：离线演示可用；联机由服务端权威计时，暂不提供客户端加速
+        const speedRec = refs.buttons['Speed'];
+        if (speedRec) {
+            speedRec.node.active = !!job && !online;
+            this.setButtonState(speedRec, this.speedups > 0, `加速 ×${this.speedups}`);
+        }
+        if (target.kind === 'iso_barracks') {
+            const trRec = refs.buttons['Tr'];
+            if (trRec) this.setButtonState(trRec, !this.trainJob && this.res.food >= 1000 && this.troops < this.troopCap(), this.trainJob ? '征兵中' : '征兵 500');
+            const healRec = refs.buttons['Heal'];
+            if (healRec) this.setButtonState(healRec, this.hospital > 0 && this.troops < this.troopCap(), '治疗 200');
+            if (refs.extra.hosp) {
+                const remain = this.trainJob ? this.formatDuration((this.trainJob.endAt - this.serverNow()) / 1000) : '空闲';
+                refs.extra.hosp.string = `医院 ${this.hospital}/${this.hospitalCap}\n征兵 ${remain}`;
+            }
+        }
+        if (target.kind === 'iso_forge') {
+            const ironCost = 5 + this.forgeLevel * 2;
+            const goldCost = 5000 + this.forgeLevel * 2500;
+            const fgRec = refs.buttons['Fg'];
+            if (fgRec) this.setButtonState(fgRec, this.materials.iron >= ironCost && this.res.gold >= goldCost, '锻造装备');
+            if (refs.extra.fgInfo) refs.extra.fgInfo.string = `装备 Lv.${this.forgeLevel} · 铁锭${ironCost} · 金币${goldCost}\n全统帅攻击/防御 +${this.forgeLevel * 2}%`;
+        }
+        if (target.kind === 'iso_academy') {
+            if (refs.extra.techInfo) refs.extra.techInfo.string =
+                `经济 Lv.${this.research.economy} · 军事 Lv.${this.research.military} · 后勤 Lv.${this.research.logistics}\n科技提供产出/攻击/兵力上限加成`;
+        }
+    }
+
+    /** 设置按钮可用态/文本/配色（原地重绘 Graphics，不重建节点） */
+    private setButtonState(rec: any, enabled: boolean, text: string) {
+        if (!rec || !rec.node || !rec.node.isValid) return;
+        this.rect(rec.node, enabled ? rec.hex : '#394650', 255, 10);
+        if (rec.label && rec.label.isValid) {
+            rec.label.string = text;
+            rec.label.color = new Color().fromHEX(enabled ? '#FFFFFF' : '#8FB0B8');
+        }
+        const btn = rec.node.getComponent(Button);
+        if (btn) btn.interactable = enabled;
+    }
+
+    /** 关闭建筑面板（仅销毁面板节点） */
+    closeBuildingPanel() {
+        if (this.buildPanel && this.buildPanel.isValid) this.buildPanel.destroy();
+        this.buildPanel = null; this.buildPanelKind = ''; this.bp = null;
+    }
+
     craftEquipment(b: any): boolean {
         const ironCost = 5 + this.forgeLevel * 2;
         const goldCost = 5000 + this.forgeLevel * 2500;
@@ -1228,7 +1357,7 @@ export default class RokMain extends Component {
         this.materials.iron -= ironCost; this.res.gold -= goldCost; this.forgeLevel++;
         this.power += 300; this.updateRes(); this.updatePower(); this.saveGame();
         this.log(`锻造完成！装备升至 Lv.${this.forgeLevel}，全统帅攻击/防御+${this.forgeLevel * 2}%`);
-        this.openBuilding(b);
+        this.updateBuildingPanel(b);
         return true;
     }
 
@@ -1539,8 +1668,10 @@ export default class RokMain extends Component {
         this.cityRoot.active = this.inCity;
         this.swLabel.string = this.inCity ? '返回世界' : '进入主城';
         this.hideSel();
-        if (this.buildPanel) { this.buildPanel.destroy(); this.buildPanel = null; }
+        this.closeBuildingPanel();
         this.log(this.inCity ? '进入主城。点击建筑升级/征兵。' : '返回世界地图。');
+        // 进入主城：拉取服务端权威设施与队列（局部刷新，不重建页面）
+        if (this.inCity && this.onlineCityId > 0) this.syncCityFromServer();
     }
 
     // 本地可玩的五个入口：数据只存在本次运行内，不冒充在线活动或联盟服务器。
@@ -2632,6 +2763,8 @@ export default class RokMain extends Component {
     }
     updateBuildJob() {
         if (!this.buildJob || Date.now() < this.buildJob.endAt) return;
+        // 服务端权威任务：完成由 city.facility.update / city.queue.push 推送驱动，本地不结算
+        if (this.buildJob.server) return;
         const job = this.buildJob;
         const b = this.cityBuildings.find(x => x.kind === job.kind);
         this.buildJob = null;
@@ -2642,7 +2775,7 @@ export default class RokMain extends Component {
         this.dailyCounts.d_build = (this.dailyCounts.d_build || 0) + 1;
         this.log(`${job.name} 建造完成，升至 Lv.${b.level}，战力+300`);
         this.floatText(this.cityPos.x, this.cityPos.y, '建造完成!', '#5CD97A');
-        if (this.buildPanel && this.inCity) this.openBuilding(b);
+        if (this.buildPanel && this.inCity) this.updateBuildingPanel(b);
         this.refreshQueue();
         this.saveGame();
     }
@@ -2654,7 +2787,7 @@ export default class RokMain extends Component {
         this.log(`征兵完成，兵力+${job.count}`);
         if (this.buildPanel && this.inCity) {
             const b = this.cityBuildings.find(x => x.kind === 'iso_barracks');
-            if (b) this.openBuilding(b);
+            if (b) this.updateBuildingPanel(b);
         }
         this.refreshQueue();
         this.saveGame();
@@ -2664,8 +2797,41 @@ export default class RokMain extends Component {
         if (b.level >= 10) { this.log('建筑已达到最高等级。'); return false; }
         const cost = b.level * 2000;
         if (this.res.food < cost || this.res.wood < cost) { this.log('资源不足，无法升级。'); return false; }
+
+        // 联机：走服务端 city.upFacility（服务端校验/扣资源/入队，随后 WS 推送进度与完成）
+        const online = this.onlineCityId > 0;
+        if (online) {
+            const fType = FACILITY_BY_KIND[b.kind];
+            if (fType === undefined) { this.log('该建筑暂不支持服务端升级。'); return false; }
+            if (this.citySyncPending) { this.log('正在与服务器同步，请稍候。'); return false; }
+            this.citySyncPending = true;
+            const cid = this.onlineCityId;
+            ServerSession.send('city.upFacility', { cityId: cid, fType }, 6000).then(r => {
+                this.citySyncPending = false;
+                if (r.code !== 0 || !r.msg) {
+                    this.log(r.code > 0 ? `升级失败（错误码 ${r.code}）` : '服务器连接超时，升级未发起。');
+                    this.updateBuildingPanel(b);
+                    return;
+                }
+                this.applyRoleResToLocal(r.msg.role_res);
+                this.applyServerTime(r.msg.server_time);
+                if (r.msg.facility) this.applyServerFacilities([r.msg.facility]);
+                if (Array.isArray(r.msg.queue)) this.applyServerQueue(r.msg.queue);
+                this.log(`${b.name} 开始升级，完成后升至 Lv.${b.level + 1}`);
+                this.updateBuildingPanel(b);
+                this.refreshQueue();
+            }).catch(() => {
+                this.citySyncPending = false;
+                this.log('服务器连接失败，升级未发起。');
+                this.updateBuildingPanel(b);
+            });
+            return true;
+        }
+
+        // 离线演示：本地扣资源 + 本地倒计时
         this.res.food -= cost; this.res.wood -= cost;
-        this.buildJob = { kind: b.kind, name: b.name, targetLevel: b.level + 1, endAt: Date.now() + Math.round(60 * Math.pow(2.2, b.level - 1)) * 1000 };
+        const duration = Math.round(60 * Math.pow(2.2, b.level - 1)) * 1000;
+        this.buildJob = { kind: b.kind, name: b.name, targetLevel: b.level + 1, startAt: Date.now(), endAt: Date.now() + duration };
         this.updateRes();
         this.log(`${b.name} 开始升级，完成后升至 Lv.${b.level + 1}`);
         this.refreshQueue();
@@ -2686,11 +2852,14 @@ export default class RokMain extends Component {
     }
     useBuildSpeedup(): boolean {
         if (!this.buildJob) return false;
+        if (this.buildJob.server) { this.log('服务端升级由服务器权威计时，加速请通过道具系统使用。'); return false; }
         if (this.speedups <= 0) { this.log('没有通用加速道具。'); return false; }
         this.speedups--;
         this.buildJob.endAt = Math.max(Date.now(), this.buildJob.endAt - 60000);
         this.log('使用通用加速，建造时间 -60 秒');
         this.updateBuildJob();
+        this.updateBuildingPanel();
+        this.refreshQueue();
         this.saveGame();
         return true;
     }
@@ -2749,6 +2918,8 @@ export default class RokMain extends Component {
                 if (b) { b.level = num(x.level, 1); if (b.lvLabel) b.lvLabel.string = '' + b.level; }
             });
             this.buildJob = s.buildJob || null; this.trainJob = s.trainJob || null;
+            // 服务端任务不落本地存档；若读到旧的服务端任务则丢弃，由 WS 快照重新下发
+            if (this.buildJob && this.buildJob.server) this.buildJob = null;
             const recalled = (s.marches || []).reduce((sum: number, m: any) => sum + num(m.troops, 0), 0);
             if (recalled > 0) { this.troops = Math.min(this.troopCap(), this.troops + recalled); this.log(`离线召回 ${recalled} 名出征部队`); }
             (s.flags || []).forEach((f: any) => {
@@ -2831,32 +3002,229 @@ export default class RokMain extends Component {
         g.rect(this.camPos.x * sx - 60 - vw / 2, this.camPos.y * sy - 60 - vh / 2, vw, vh); g.stroke();
     }
     refreshQueue() {
-        if (!this.queueNode) return;
+        if (!this.queueNode || !this.queueNode.isValid) return;
         this.updateServerStatus();
         this.updateActivityDot();
-        this.queueNode.removeAllChildren();
-        this.rect(this.queueNode, UITheme.color.panelAlt, 180, 8);
         const w = this.queueNode.getComponent(UITransform).width;
+        // 队列条节点只创建一次，之后原地更新文字与 Graphics（避免每秒重建节点导致闪烁/刷新）
+        if (!this.queueBg || !this.queueBg.isValid || this.queueBg.node !== this.queueNode) {
+            this.queueBg = this.queueNode.getComponent(Graphics) || this.queueNode.addComponent(Graphics);
+        }
+        const bg = this.queueBg;
+        bg.clear();
+        bg.fillColor = new Color().fromHEX(UITheme.color.panelAlt); bg.fillColor.a = 180;
+        bg.roundRect(-w / 2, -17, w, 34, 8); bg.fill();
+
+        if (!this.queueBarG || !this.queueBarG.isValid) {
+            const bar = this.mk('QBar', this.queueNode, 0, -10, w - 16, 6);
+            this.queueBarG = bar.addComponent(Graphics);
+        }
+        if (!this.queueLabel || !this.queueLabel.isValid) {
+            const ln = this.mk('QText', this.queueNode, 0, 3, w - 20, 26);
+            this.queueLabel = this.lab(ln, '', UITheme.fs.body, UITheme.color.text);
+            this.queueLabel.horizontalAlign = Label.HorizontalAlign.LEFT;
+            this.queueLabel.overflow = Label.Overflow.SHRINK;
+        }
+
+        const now = this.serverNow();
         const rows: { label: string; pct: number; color: string }[] = [];
         if (this.buildJob) {
-            rows.push({ label: `建造 ${this.buildJob.name} ${this.formatDuration((this.buildJob.endAt - Date.now()) / 1000)}`, pct: 0.5, color: UITheme.color.gold });
+            const start = this.buildJob.startAt || (this.buildJob.endAt - 60000);
+            const span = Math.max(1, this.buildJob.endAt - start);
+            const pct = Math.max(0, Math.min(1, (now - start) / span));
+            rows.push({
+                label: `建造 ${this.buildJob.name} ${this.formatDuration((this.buildJob.endAt - now) / 1000)}`,
+                pct, color: UITheme.color.gold,
+            });
         }
-        if (this.trainJob) rows.push({ label: `征兵 ${this.formatDuration((this.trainJob.endAt - Date.now()) / 1000)}`, pct: 0.5, color: UITheme.color.green });
+        if (this.trainJob) {
+            const pct = Math.max(0, Math.min(1, 1 - (this.trainJob.endAt - Date.now()) / 30000));
+            rows.push({ label: `征兵 ${this.formatDuration((this.trainJob.endAt - Date.now()) / 1000)}`, pct, color: UITheme.color.green });
+        }
         this.marches.forEach(m => {
             const pct = m.gathering ? (m.loadCap > 0 ? Math.min(1, m.gathered / m.loadCap) : 0) : Math.min(1, m.t);
             const act = m.returning ? '返回' : m.action === 'gather' ? '采集' : m.action === 'attack' ? '攻击' : '集结';
             rows.push({ label: `${act}中 ${Math.floor(pct * 100)}%`, pct, color: m.gathering ? UITheme.color.gold : '#3AA6FF' });
         });
         const row = rows.length ? rows[0] : { label: `(${this.mainStep}/${this.mainChapters[this.mainChapter - 1]?.steps.length || 3}) ${this.currentTaskLabel()}`, pct: this.mainProgress(), color: UITheme.color.dim };
-        // 任务队列占一行：进度条画在行底，文字叠在上方
-        const bar = this.mk('QBar', this.queueNode, 0, -10, w - 16, 6);
-        const g = bar.addComponent(Graphics);
+        // 进度条：原地重绘 Graphics
+        const g = this.queueBarG; g.clear();
         g.fillColor = new Color().fromHEX(UITheme.color.panelDeep); g.roundRect(-(w - 16) / 2, -3, w - 16, 6, 3); g.fill();
         g.fillColor = new Color().fromHEX(row.color);
         if (row.pct > 0) g.roundRect(-(w - 16) / 2, -3, Math.max(6, (w - 16) * row.pct), 6, 3); g.fill();
-        const l = this.lab(this.mk('QText', this.queueNode, 0, 3, w - 20, 26), row.label, UITheme.fs.body, row.color);
-        l.horizontalAlign = Label.HorizontalAlign.LEFT;
-        l.overflow = Label.Overflow.SHRINK;
+        this.queueLabel.string = row.label;
+        this.queueLabel.color = new Color().fromHEX(row.color);
+        // 建筑升级进度条与脉冲动画（局部节点更新）
+        this.updateBuildingProgress();
+        // 建筑面板倒计时/按钮可用态同步原地刷新（不重建节点）
+        this.updateBuildingPanel();
+    }
+
+    // ================= 服务端城池同步（WebSocket 权威 + 局部刷新） =================
+
+    /** 当前联机主城 id；0 表示离线演示 */
+    private get onlineCityId(): number {
+        return (ServerSession.inRole && ServerSession.city && ServerSession.city.cityId)
+            ? Number(ServerSession.city.cityId) : 0;
+    }
+
+    /** 服务器校准时间（毫秒）：本地时间 + 偏移 */
+    private serverNow(): number { return Date.now() + this.serverTimeOffset; }
+
+    private applyServerTime(sec: any): void {
+        const t = Number(sec || 0);
+        if (t > 0) this.serverTimeOffset = t * 1000 - Date.now();
+    }
+
+    /** 拉取主城设施与队列快照（点击主城/建筑时调用；失败静默保持离线演示） */
+    syncCityFromServer(): void {
+        const cid = this.onlineCityId;
+        if (!cid || this.citySyncPending) return;
+        this.citySyncPending = true;
+        ServerSession.send('city.facilities', { cityId: cid }, 5000).then(r => {
+            this.citySyncPending = false;
+            if (r.code !== 0 || !r.msg) return;
+            this.applyCitySnapshot(r.msg);
+        }).catch(() => { this.citySyncPending = false; });
+    }
+
+    private applyCitySnapshot(msg: any): void {
+        if (!msg) return;
+        this.applyServerTime(msg.server_time);
+        if (Array.isArray(msg.facilities)) this.applyServerFacilities(msg.facilities);
+        if (Array.isArray(msg.queue)) this.applyServerQueue(msg.queue);
+        // 联机后以服务端队列为准：清掉离线遗留的本地升级任务，避免双份计时
+        if (this.buildJob && !this.buildJob.server) this.buildJob = null;
+        this.updateBuildingPanel();
+        this.refreshQueue();
+    }
+
+    /** 应用服务端设施等级到主城建筑（仅改等级角标，不重建节点） */
+    private applyServerFacilities(facs: any[]): void {
+        this.serverFacilities = facs || [];
+        for (const f of this.serverFacilities) {
+            const kind = KIND_BY_FACILITY[Number(f.type)];
+            if (!kind) continue;
+            const rec = this.cityBuildings.find(b => b.kind === kind);
+            if (!rec) continue;
+            const lv = Math.max(1, Number(f.level || 1));
+            if (lv !== rec.level) {
+                rec.level = lv;
+                if (rec.lvLabel) rec.lvLabel.string = '' + lv;
+            }
+        }
+    }
+
+    /** 应用服务端升级队列：映射为 buildJob，驱动面板/队列条/建筑进度局部刷新 */
+    private applyServerQueue(queue: any[]): void {
+        this.serverQueue = queue || [];
+        const cid = this.onlineCityId;
+        const job = this.serverQueue.find(q => Number(q.kind) === 1 && Number(q.cityId) === cid)
+            || this.serverQueue.find(q => Number(q.kind) === 1);
+        if (job) {
+            const kind = KIND_BY_FACILITY[Number(job.targetId)] || '';
+            const rec = this.cityBuildings.find(b => b.kind === kind);
+            const fac = this.serverFacilities.find(f => Number(f.type) === Number(job.targetId));
+            const endAt = Number(job.endAt || 0) * 1000;
+            const startAt = Number(job.startAt || 0) * 1000;
+            this.buildJob = {
+                kind: kind || (this.buildJob ? this.buildJob.kind : ''),
+                name: rec ? rec.name : (fac && fac.name ? fac.name : '建筑'),
+                targetLevel: Number(job.targetLv || 1),
+                endAt: endAt || Date.now(),
+                startAt: startAt || (endAt - 60000),
+                server: true,
+            };
+        } else if (this.buildJob && this.buildJob.server) {
+            this.buildJob = null;
+        }
+    }
+
+    /** 推送：队列进度（每秒） */
+    private onServerQueuePush(packet: any): void {
+        if (!this.onlineCityId) return;
+        const payload: any = extPayload(packet);
+        if (!payload) return;
+        this.applyServerTime(payload.server_time);
+        if (Array.isArray(payload.queue)) this.applyServerQueue(payload.queue);
+        this.updateBuildingPanel();
+        this.refreshQueue();
+    }
+
+    /** 推送：设施等级变化（升级完成） */
+    private onServerFacilityUpdate(packet: any): void {
+        if (!this.onlineCityId) return;
+        const payload: any = extPayload(packet);
+        if (!payload) return;
+        this.applyServerTime(payload.server_time);
+        const before = this.cityBuildings.map(b => b.level);
+        if (Array.isArray(payload.facilities)) this.applyServerFacilities(payload.facilities);
+        else if (payload.facility) this.applyServerFacilities([payload.facility]);
+        // 升级完成提示（仅等级实际提升时触发一次）
+        if (payload.facility) {
+            const kind = KIND_BY_FACILITY[Number(payload.facility.type)];
+            const rec = this.cityBuildings.find(b => b.kind === kind);
+            if (rec) {
+                const idx = this.cityBuildings.indexOf(rec);
+                if (idx >= 0 && before[idx] !== undefined && rec.level > before[idx]) {
+                    this.power += 300; this.updatePower();
+                    this.dailyCounts.d_build = (this.dailyCounts.d_build || 0) + 1;
+                    this.log(`${rec.name} 升级完成，升至 Lv.${rec.level}，战力+300`);
+                    this.floatText(this.cityPos.x, this.cityPos.y, '升级完成!', '#5CD97A');
+                }
+            }
+        }
+        this.updateBuildingPanel();
+        this.refreshQueue();
+    }
+
+    /** 服务端 RoleRes → 本地资源显示（grain 对应客户端 food） */
+    private applyRoleResToLocal(rr: any): void {
+        if (!rr) return;
+        const num = (v: any, d: number) => Number.isFinite(Number(v)) ? Number(v) : d;
+        if (rr.grain !== undefined) this.res.food = num(rr.grain, this.res.food);
+        if (rr.wood !== undefined) this.res.wood = num(rr.wood, this.res.wood);
+        if (rr.stone !== undefined) this.res.stone = num(rr.stone, this.res.stone);
+        if (rr.gold !== undefined) this.res.gold = num(rr.gold, this.res.gold);
+        this.updateRes();
+    }
+
+    /** 建筑升级进度条（局部重绘 Graphics + 轻微脉冲） */
+    private drawBuildingProgress(rec: any, pct: number, active: boolean): void {
+        if (!rec || !rec.prog || !rec.prog.isValid) return;
+        rec.prog.active = active;
+        if (!active) return;
+        const g: Graphics = rec.progG;
+        if (!g) return;
+        g.clear();
+        g.fillColor = new Color().fromHEX('#182228');
+        g.roundRect(-48, -4, 96, 8, 4); g.fill();
+        g.fillColor = new Color().fromHEX(UITheme.color.gold);
+        const w = Math.max(4, 96 * Math.max(0, Math.min(1, pct)));
+        g.roundRect(-48, -4, w, 8, 4); g.fill();
+    }
+
+    private updateBuildingProgress(): void {
+        const job = this.buildJob;
+        const now = this.serverNow();
+        for (const rec of this.cityBuildings) {
+            const on = !!job && job.kind === rec.kind;
+            let pct = 0;
+            if (on) {
+                const start = job.startAt || (job.endAt - 60000);
+                const span = Math.max(1, job.endAt - start);
+                pct = Math.max(0, Math.min(1, (now - start) / span));
+            }
+            this.drawBuildingProgress(rec, pct, on);
+            if (rec.node && rec.node.isValid) {
+                if (on) {
+                    const s = 1 + Math.sin(Date.now() / 260) * 0.03;
+                    rec.node.setScale(s, s, 1);
+                } else if (rec.node.scale.x !== 1 || rec.node.scale.y !== 1) {
+                    rec.node.setScale(1, 1, 1);
+                }
+            }
+        }
     }
     currentTaskLabel(): string {
         const ch = this.mainChapters[this.mainChapter - 1];

@@ -111,3 +111,15 @@ func (this *ExtRoleItem) TableName() string {
 - `server/main/` 下 5 个入口文件同属 `package main`，**不能 `go build ./...`**；按包编译：
   `go build ./server/slgserver/... ./server/loginserver/... ./net/...`
 - 配置文件路径固定为 `<ROOT>/data/conf/env.ini`（`env.ini.example` 为模板，`password` 需替换）。
+
+## 8. 定时调度与建造队列（主流游戏服 tick 分层）
+
+- **统一调度**：`logic/tick.go` 的 `RegisterTick(name, interval, fn)` + `StartTicker()`；`logic.AfterInit()` 里注册任务，单协程每秒驱动、任务 panic 自动捕获，`logic.RunTick(now)` 可单测。
+- **队列模型**：`model/city_queue.go`（`tb_city_queue_<serverId>`，状态 0 进行中/1 完成/2 取消，`kind=1` 设施升级）。
+- **队列管理器**：`mgr.CityQueueMgr`（`Load/Enqueue/Complete/ActiveByRole/ActiveByCity/ActiveRoles/DueJobs`），同城同目标重复入队自动取消旧任务；**mgr 层不直接推送**。
+- **业务推进**：`logic/city/city_logic.go` 的 `CityLogic.Tick(now)`：
+  1. `DueJobs(now)` 到期 → `RFMgr.Settle(cityId)` 推进等级并落库 → `Complete` → 推 `city.facility.update` + `city.queue.push`；
+  2. 其余进行中任务 → 每秒推 `city.queue.push`（只推在线角色，`PushByRoleId` 离线返回 false）。
+- **设施结算**：`RFMgr.Settle(cid)` 在写锁内对每个设施 `GetLevel()` 并只在有变化时 `SyncExecute()`；`UpFacility` 用独立 `upMutex` 串行化（避免与 `RResMgr` 互调死锁），成功后 `CityQueueMgr.Enqueue(...)`。
+- **控制器**：`controller/city.go` 的 `facilities/queue/upFacility` 统一调用 `city.Default.BuildFacilities/BuildQueue/PushQueue/PushFacility`，返回 `server_time` 供客户端校准倒计时。
+- **新增周期逻辑**：不要直接 `go func(){ for { time.Sleep } }`，统一 `RegisterTick` 注册，保持 tick 层可观测、可测试。

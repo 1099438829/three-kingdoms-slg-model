@@ -51,6 +51,7 @@ func Init() {
 	mgr.RCMgr.Load()
 	mgr.RBMgr.Load()
 	mgr.RFMgr.Load()
+	mgr.CityQueueMgr.Load() // 城内建造队列恢复（表结构自动同步）
 	mgr.RResMgr.Load()
 	mgr.SkillMgr.Load()
 	mgr.GMgr.Load()

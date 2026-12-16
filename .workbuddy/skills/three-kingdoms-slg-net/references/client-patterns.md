@@ -100,3 +100,17 @@ NetManager.getInstance().send({ name, msg }).then((packet: any) => {
 - `RokMain` 仍保留本地演示玩法（签到/活动/任务/建造/本地资源产出/本地锻造），断网时完整可玩。
 - 联网后服务端权威的部分：金币（`ext.gold.sync`）、背包与装备（`ext.item.*`/`ext.equip.*`）、联盟领土（`ext.union.*`）、地图扩展（`ext.map.*`）、出征与战报（`army.*`/`war.*`）、英雄榜（`general.rank`）。
 - 不要把本地演示的扣除逻辑当成服务端结果；新增玩法优先走服务端权威 + 推送刷新。
+
+## 9. 引导仅首次 + 城池局部刷新
+
+### 引导（DramaPlayer / CivSelect / GuideFlow）
+- 三段标记各自持久化：开场短剧 `rok_guide_version_v<guide.version>`、选阵营 `sg_civ_chosen`、聚光引导 `rok_tutorial_v<guide.version>`。
+- `DramaPlayer.showGuide` 入口已看过短剧直接 `onReady()+onDone(true)`；`onGuideDone` 链依次判断 `CivSelect.chosen()` / `GuideFlow.isDone(version)`，全部完成即结束，后续启动不再出现。
+- 开场视频播完不自动跳转：竖屏 `VEnter`（进入战役战场）与横屏 `Play` 初始 `active=false`，在 `onCompleted → showGuideEnter()` 时才显示，点击才 `close(true)` 进入引导链；跳过/× 仍可直接进入。
+
+### 城池面板与升级进度（RokMain）
+- `openBuilding(b)`：同建筑且面板存在 → 只 `updateBuildingPanel(b)` 原地改文本/按钮态；切换建筑才 `buildBuildingPanel` 重建。禁止在升级/推送回调里重建面板。
+- 面板引用存 `this.bp = { b, title, status, buttons:{name:{node,label,hex}}, extra }`；按钮始终挂点击监听，用 `setButtonState` 改 `Button.interactable` + 原地 `rect` 重绘。
+- `refreshQueue()` 只创建一次 `QBar`/`QText`/背景 Graphics，之后 `clear()` 重绘 + 改 `label.string`；同时 `updateBuildingProgress()` 更新每个建筑 `Prog` 进度条与缩放脉冲。
+- 联机升级：`startBuildingUpgrade` 调 `city.upFacility`；`city.facilities` 快照经 `applyCitySnapshot` 应用；`onServerQueuePush` / `onServerFacilityUpdate` 用 `extPayload(packet)` 取负载，映射 `FACILITY_BY_KIND`（建筑 kind ↔ facility type）驱动局部刷新；`buildJob.server=true` 时本地 `updateBuildJob` 不结算。
+- 离线仍保留本地 `buildJob/trainJob` 倒计时与存档，联机后以服务端队列为准（`loadGame` 丢弃 `server:true` 任务）。

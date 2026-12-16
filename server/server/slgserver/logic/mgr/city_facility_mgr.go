@@ -19,6 +19,7 @@ var RFMgr = facilityMgr{
 
 type facilityMgr struct {
 	mutex sync.RWMutex
+	upMutex sync.Mutex // 串行化升级操作（不阻塞读取类接口，避免与 RResMgr 互相调用死锁）
 	facilities map[int]*model.CityFacility
 	facilitiesByRId map[int][]*model.CityFacility	//key:rid
 }
@@ -65,6 +66,7 @@ func (this*facilityMgr) Get(cid int) (*model.CityFacility, bool){
 	if ok {
 		this.mutex.Lock()
 		this.facilities[cid] = r
+		this.facilitiesByRId[r.RId] = append(this.facilitiesByRId[r.RId], r)
 		this.mutex.Unlock()
 		return r, true
 	}else{
@@ -149,6 +151,7 @@ func (this*facilityMgr) GetAndTryCreate(cid, rid int) (*model.CityFacility, bool
 
 			this.mutex.Lock()
 			this.facilities[cid] = cf
+			this.facilitiesByRId[rid] = append(this.facilitiesByRId[rid], cf)
 			this.mutex.Unlock()
 
 			return cf, true
@@ -159,75 +162,135 @@ func (this*facilityMgr) GetAndTryCreate(cid, rid int) (*model.CityFacility, bool
 	}
 }
 
-func (this*facilityMgr) UpFacility(rid, cid int, fType int8) (*model.Facility, int){
-	this.mutex.RLock()
-	f, ok := this.facilities[cid]
-	this.mutex.RUnlock()
+// Settle 结算指定城池的设施：把到期的升级推进到下一级并持久化。
+// 返回最新设施快照与是否有状态变化。
+func (this *facilityMgr) Settle(cid int) ([]model.Facility, bool) {
+	if _, ok := this.Get(cid); !ok {
+		return nil, false
+	}
+	this.mutex.Lock()
+	cf, ok := this.facilities[cid]
+	if !ok {
+		this.mutex.Unlock()
+		return nil, false
+	}
+	facs := cf.Facility()
+	changed := false
+	for i := range facs {
+		oldLv, oldUp := facs[i].PrivateLevel, facs[i].UpTime
+		facs[i].GetLevel()
+		if facs[i].PrivateLevel != oldLv || facs[i].UpTime != oldUp {
+			changed = true
+		}
+	}
+	if changed {
+		if b, err := json.Marshal(facs); err == nil {
+			cf.Facilities = string(b)
+			cf.SyncExecute()
+		}
+	}
+	this.mutex.Unlock()
+	return facs, changed
+}
 
-	if ok == false{
+// Snapshot 获取城池设施最新快照（会先结算到期升级）
+func (this *facilityMgr) Snapshot(cid int) ([]model.Facility, bool) {
+	return this.Settle(cid)
+}
+
+func (this *facilityMgr) UpFacility(rid, cid int, fType int8) (*model.Facility, int) {
+	this.upMutex.Lock()
+	defer this.upMutex.Unlock()
+
+	this.mutex.RLock()
+	cf, ok := this.facilities[cid]
+	this.mutex.RUnlock()
+	if ok == false {
+		if c, loaded := this.Get(cid); loaded {
+			cf, ok = c, true
+		}
+	}
+	if ok == false {
 		log.DefaultLog.Warn("UpFacility cityId not found",
 			zap.Int("cityId", cid),
 			zap.Int("type", int(fType)))
 		return nil, constant.CityNotExist
-	}else{
-		facilities := make([]*model.Facility, 0)
-		var out *model.Facility
-		json.Unmarshal([]byte(f.Facilities), &facilities)
-		for _, fac := range facilities {
-			if fac.Type == fType {
-				maxLevel := facility.FConf.MaxLevel(fType)
-				if  fac.CanLV() == false {
-					//正在升级中了
-					log.DefaultLog.Warn("UpFacility error because already in up",
-						zap.Int("curLevel", int(fac.GetLevel())),
-						zap.Int("maxLevel", int(maxLevel)),
-						zap.Int("cityId", cid),
-						zap.Int("type", int(fType)))
-					return nil, constant.UpError
-				}else if fac.GetLevel() >= maxLevel {
-					log.DefaultLog.Warn("UpFacility error",
-						zap.Int("curLevel", int(fac.GetLevel())),
-						zap.Int("maxLevel", int(maxLevel)),
-						zap.Int("cityId", cid),
-						zap.Int("type", int(fType)))
-					return nil, constant.UpError
-				}else{
-					need, ok := facility.FConf.Need(fType, fac.GetLevel()+1)
-					if ok == false {
-						log.DefaultLog.Warn("UpFacility Need config error",
-							zap.Int("curLevel", int(fac.GetLevel())),
-							zap.Int("cityId", cid),
-							zap.Int("type", int(fType)))
-						return nil, constant.UpError
-					}
+	}
 
-					code := RResMgr.TryUseNeed(rid, *need)
-					if code == constant.OK {
-						fac.UpTime = time.Now().Unix()
-						out = fac
-						if t, err := json.Marshal(facilities); err == nil{
-							f.Facilities = string(t)
-							f.SyncExecute()
-							return out, constant.OK
-						}else{
-							return nil, constant.UpError
-						}
-					}else{
-						log.DefaultLog.Warn("UpFacility Need Res Not Enough",
-							zap.Int("curLevel", int(fac.GetLevel())),
-							zap.Int("cityId", cid),
-							zap.Int("type", int(fType)))
-						return nil, code
-					}
-				}
-			}
+	facs := cf.Facility()
+	var target *model.Facility
+	for i := range facs {
+		if facs[i].Type == fType {
+			target = &facs[i]
+			break
 		}
-
+	}
+	if target == nil {
 		log.DefaultLog.Warn("UpFacility error not found type",
 			zap.Int("cityId", cid),
 			zap.Int("type", int(fType)))
 		return nil, constant.UpError
 	}
+
+	maxLevel := facility.FConf.MaxLevel(fType)
+	if target.CanLV() == false {
+		//正在升级中了
+		log.DefaultLog.Warn("UpFacility error because already in up",
+			zap.Int("curLevel", int(target.GetLevel())),
+			zap.Int("maxLevel", int(maxLevel)),
+			zap.Int("cityId", cid),
+			zap.Int("type", int(fType)))
+		return nil, constant.UpError
+	}
+	curLevel := target.GetLevel()
+	if curLevel >= maxLevel {
+		log.DefaultLog.Warn("UpFacility error",
+			zap.Int("curLevel", int(curLevel)),
+			zap.Int("maxLevel", int(maxLevel)),
+			zap.Int("cityId", cid),
+			zap.Int("type", int(fType)))
+		return nil, constant.UpError
+	}
+
+	need, okNeed := facility.FConf.Need(fType, curLevel+1)
+	if okNeed == false {
+		log.DefaultLog.Warn("UpFacility Need config error",
+			zap.Int("curLevel", int(curLevel)),
+			zap.Int("cityId", cid),
+			zap.Int("type", int(fType)))
+		return nil, constant.UpError
+	}
+
+	code := RResMgr.TryUseNeed(rid, *need)
+	if code != constant.OK {
+		log.DefaultLog.Warn("UpFacility Need Res Not Enough",
+			zap.Int("curLevel", int(curLevel)),
+			zap.Int("cityId", cid),
+			zap.Int("type", int(fType)))
+		return nil, code
+	}
+
+	now := time.Now().Unix()
+	cost := facility.FConf.CostTime(fType, curLevel+1)
+	if cost < 1 {
+		cost = 1
+	}
+	target.UpTime = now
+	b, err := json.Marshal(facs)
+	if err != nil {
+		return nil, constant.UpError
+	}
+	this.mutex.Lock()
+	cf.Facilities = string(b)
+	this.mutex.Unlock()
+	cf.SyncExecute()
+
+	// 入队：由 tick 调度器推进完成并推送，客户端不再依赖被动读触发
+	CityQueueMgr.Enqueue(rid, cid, model.CityQueueKindFacilityUp,
+		int16(fType), int16(curLevel+1), now, now+int64(cost))
+
+	out := *target
+	return &out, constant.OK
 }
 
 

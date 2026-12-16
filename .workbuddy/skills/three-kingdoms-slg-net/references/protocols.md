@@ -87,3 +87,21 @@
 | 40 | `NotBelongUnion` | 不属于该联盟 |
 | -1 | `RoleNotInConnect` | 连接未绑定 role（未 `role.enterServer`） |
 | -4 | `ProxyConnectError` | 网关连不上后端服 |
+
+## 6. 城内设施 / 建造队列（服务端权威 + 实时推送）
+
+| 协议名 | 请求字段 | 回包 msg | 推送 | 说明 |
+| --- | --- | --- | --- | --- |
+| `city.facilities` | `{cityId}` | `{cityId, facilities:[{name,level,type,up_time,end_time,cost}], queue:[CityQueueItem], server_time}` | — | 点击主城/建筑时拉取；会先结算到期升级 |
+| `city.queue` | `{cityId}` | `{cityId, queue, server_time}` | — | 仅拉队列进度 |
+| `city.upFacility` | `{cityId, fType}` | `{cityId, facility, role_res, queue, server_time}` | `city.queue.push` + `city.facility.update` | 服务端校验/扣资源/入队；`fType` 见 `facility.json`（0 主城、17 伐木、19 磨坊、20 采石、21 民居、5 军营、18 炼铁、13 校场、22 社稷坛） |
+
+推送负载：
+
+| 推送名 | 负载 | 触发 | 客户端处理 |
+| --- | --- | --- | --- |
+| `city.queue.push` | `{cityId?, queue:[{id,cityId,kind,targetId,targetLv,startAt,endAt,progress}], server_time}` | `logic/city` tick 每秒（有进行中任务时） + 升级请求成功 | `RokMain.onServerQueuePush` → 映射 `buildJob` → 局部刷新队列条/面板/建筑进度 |
+| `city.facility.update` | `{cityId, facility, facilities:[...], server_time}` | 队列任务到期完成时 | `RokMain.onServerFacilityUpdate` → 更新等级角标/战力/完成提示 |
+
+- `kind=1` 为设施升级；`endAt/startAt` 为秒级时间戳；客户端用 `server_time` 校准本地时钟（`serverTimeOffset`）。
+- 队列表 `tb_city_queue_<serverId>` 由 `CityQueueMgr.Load()` 的 `Sync2` 自动建表并恢复未完成任务。

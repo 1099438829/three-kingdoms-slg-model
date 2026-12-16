@@ -1,15 +1,18 @@
 package logic
 
 import (
+	"time"
+
 	"slgserver/server/slgserver/logic/army"
+	"slgserver/server/slgserver/logic/city"
 	"slgserver/server/slgserver/logic/mgr"
 	"slgserver/server/slgserver/logic/union"
 	"slgserver/server/slgserver/model"
-	"time"
 )
 
 var Union *union.UnionLogic
 var ArmyLogic *army.ArmyLogic
+var CityLogic *city.CityLogic
 
 func BeforeInit() {
 	//初始化一些方法
@@ -31,21 +34,27 @@ func BeforeInit() {
 func Init() {
 	Union = union.Instance()
 	ArmyLogic = army.Instance()
+	CityLogic = city.Default
 }
 
+// AfterInit 注册所有周期任务并启动统一 tick 调度器
 func AfterInit() {
-	go func() {
-		for true {
-			time.Sleep(1 * time.Second)
-			buildIds := mgr.RBMgr.CheckGiveUp()
-			for _, buildId := range buildIds {
-				ArmyLogic.GiveUp(buildId)
-			}
-
-			buildIds = mgr.RBMgr.CheckDestroy()
-			for _, buildId := range buildIds {
-				ArmyLogic.Interrupt(buildId)
-			}
+	// 地图建筑：放弃 / 拆除到期检查
+	RegisterTick("map.build.giveup", time.Second, func(now int64) {
+		buildIds := mgr.RBMgr.CheckGiveUp()
+		for _, buildId := range buildIds {
+			ArmyLogic.GiveUp(buildId)
 		}
-	}()
+	})
+	RegisterTick("map.build.destroy", time.Second, func(now int64) {
+		buildIds := mgr.RBMgr.CheckDestroy()
+		for _, buildId := range buildIds {
+			ArmyLogic.Interrupt(buildId)
+		}
+	})
+	// 城内建造/升级队列：推进完成 + 实时推送
+	RegisterTick("city.queue", time.Second, func(now int64) {
+		CityLogic.Tick(now)
+	})
+	StartTicker()
 }

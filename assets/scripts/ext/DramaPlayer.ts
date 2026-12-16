@@ -83,6 +83,8 @@ export default class DramaPlayer extends Component {
     private verticalIntro = false;     // 竖屏全屏短剧开场（手机默认）
     private vTopBar: Node = null;      // 竖屏 HUD 顶部容器（标题 + 跳过）
     private vBottomBar: Node = null;   // 竖屏 HUD 底部容器（字幕 + 进入）
+    private vEnterBtn: Node = null;    // 竖屏「进入战役战场」按钮：视频播完才显示，点击才进入
+    private playBtnNode: Node = null;  // 横屏引导「进入战场」按钮：同样播完才显示
     private progressLabel: Label = null; // 竖屏用文字进度（避免原生 Graphics 每帧重绘崩溃）
 
     // 原生视频层级：Android VideoPlayer 是独立原生 View，stayOnBottom=true 时沉到 Cocos 画布下方。
@@ -150,13 +152,25 @@ export default class DramaPlayer extends Component {
             p.onGuideDone = () => {
                 this.writeFlag(key);
                 // 对齐 sanguozhi runTutorial：开场短剧 → 选阵营 → 聚光引导
+                // 后续引导只在首次出现：已选阵营跳过选阵营，已看过聚光引导跳过引导链
+                const version = p.cfg.guide.version;
                 const steps = p.cfg.tutorialSteps || [];
+                const finishAll = () => onDone && onDone(false);
                 const startTutorial = () => {
+                    if (!steps.length || GuideFlow.isDone(version)) {
+                        GuideFlow.markDone(version);
+                        finishAll();
+                        return;
+                    }
                     GuideFlow.start(steps, () => {
-                        GuideFlow.markDone(p.cfg.guide.version);
-                        onDone && onDone(false);
+                        GuideFlow.markDone(version);
+                        finishAll();
                     });
                 };
+                if (CivSelect.chosen()) {
+                    startTutorial();
+                    return;
+                }
                 CivSelect.show(p.cfg.factions || [], () => startTutorial());
             };
         }).catch(() => onDone && onDone(true));
@@ -268,7 +282,7 @@ export default class DramaPlayer extends Component {
         if (this.root && this.root.isValid) this.root.destroy();
         this.root = null; this.videoNode = null; this.progressG = null;
         this.chapterRoot = null; this.rotateHint = null;
-        this.vTopBar = null; this.vBottomBar = null; this.progressLabel = null;
+        this.vTopBar = null; this.vBottomBar = null; this.progressLabel = null; this.vEnterBtn = null; this.playBtnNode = null;
         this.playing = false;
         if (this.mode === 'guide' && fireGuideDone && this.onGuideDone) {
             const cb = this.onGuideDone; this.onGuideDone = null; cb();
@@ -413,7 +427,10 @@ export default class DramaPlayer extends Component {
             this.applySource(this.sources[this.sourceIndex]);
         } else {
             this.setStatus('视频源不可用，可稍后重试或查看章节文字');
-            if (this.mode === 'guide' && this.verticalIntro) this.fireReady();  // 异常兜底放行
+            if (this.mode === 'guide') {
+                this.fireReady();       // 异常兜底放行
+                this.showGuideEnter();  // 仍显示进入按钮，避免卡在引导层
+            }
         }
     }
 
@@ -421,11 +438,31 @@ export default class DramaPlayer extends Component {
         this.playing = false;
         this.setStatus('播放完成');
         if (this.mode === 'guide') {
-            this.nextGuidePage();
-        } else {
-            this.finishChapter();
-            this.playNextContinuous();
+            // 引导：视频播完不自动跳转，也不自动进入；仅在最后一页播完后显示「进入」按钮，由玩家点击进入
+            const pages = this.cfg.guide.pages || [];
+            if (!this.cfg.intro && this.guidePageIndex + 1 < pages.length) {
+                this.guidePageIndex++;
+                this.syncGuideText();
+                this.playCurrent();
+                return;
+            }
+            this.showGuideEnter();
+            return;
         }
+        this.finishChapter();
+        this.playNextContinuous();
+    }
+
+    /** 引导视频播放完成：显示「进入战役战场」按钮（竖屏），横屏提示点击进入；不自动关闭 */
+    private showGuideEnter(): void {
+        if (this.vEnterBtn && this.vEnterBtn.isValid) {
+            this.vEnterBtn.active = true;
+            this.setStatus('播放完成，点击进入战役战场');
+            return;
+        }
+        // 横屏 HUD 的 Play 按钮本身就是「进入战场」，播完后才显示
+        if (this.playBtnNode && this.playBtnNode.isValid) this.playBtnNode.active = true;
+        this.setStatus('播放完成，点击进入战场');
     }
 
     /** 连续播放：本集结束自动播下一集（同一章节内） */
@@ -686,12 +723,14 @@ export default class DramaPlayer extends Component {
 
         // 控制按钮
         const playText = this.mode === 'guide' ? (this.cfg.intro?.enterText || '进入战场') : '暂停';
-        this.mkBtn(hud, 'Play', -230, -18, 150, 44, playText, () => {
+        this.playBtnNode = this.mkBtn(hud, 'Play', -230, -18, 150, 44, playText, () => {
             if (this.mode === 'guide') { this.close(true); return; }   // 开场结束 → 进入聚光引导
             if (!this.vp) return;
             if (this.playing) { this.vp.pause(); if (this.playBtnLabel) this.playBtnLabel.string = '播放'; }
             else { this.vp.play(); if (this.playBtnLabel) this.playBtnLabel.string = '暂停'; }
         });
+        // 引导模式：视频播完前不显示进入按钮
+        if (this.mode === 'guide' && this.playBtnNode) this.playBtnNode.active = false;
         if (this.mode === 'chapter') this.playBtnLabel = this.lab(hud.getChildByName('Play'), '暂停', 15);
 
         this.mkBtn(hud, 'Back10', -140, -18, 80, 44, '↞10s', () => { if (this.vp) this.vp.currentTime = Math.max(0, this.vp.currentTime - 10); });
@@ -740,8 +779,10 @@ export default class DramaPlayer extends Component {
         this.progressLabel = this.lab(
             this.mk('VProgressText', bottom, 0, -30, Math.max(200, w - 48), 24),
             '00:00 / 00:00', 12, UITheme.color.cyan);
-        this.mkBtn(bottom, 'VEnter', 0, -84, Math.min(360, w - 64), 56,
+        this.vEnterBtn = this.mkBtn(bottom, 'VEnter', 0, -84, Math.min(360, w - 64), 56,
             intro?.enterText || '进入战役战场', () => this.close(true));
+        // 首次打开：视频播放结束前不显示进入按钮（播完后在 onCompleted 中显示）
+        if (this.vEnterBtn) this.vEnterBtn.active = false;
 
         this.layoutVerticalHud(w, h);
         this.syncGuideText();
@@ -876,8 +917,8 @@ export default class DramaPlayer extends Component {
     private lab(n: Node, text: string, fs: number, color = UITheme.color.text): Label {
         return UiKit.label(n, text, fs, color);
     }
-    private mkBtn(parent: Node, name: string, x: number, y: number, w: number, h: number, text: string, cb: Function): void {
-        UiKit.mkButton(parent, name, x, y, w, h, text, cb);
+    private mkBtn(parent: Node, name: string, x: number, y: number, w: number, h: number, text: string, cb: Function): Node {
+        return UiKit.mkButton(parent, name, x, y, w, h, text, cb);
     }
     private btn(n: Node, cb: Function): void {
         UiKit.button(n, cb);
