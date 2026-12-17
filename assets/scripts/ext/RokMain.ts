@@ -144,6 +144,8 @@ export default class RokMain extends Component {
     marches: March[] = [];
     marchSeq = 0;
     cityPos = v2(12000, 12000);
+    /** 主城名称下方的坐标标签（世界地图，水平居中于城池） */
+    private cityCoordLabel: Label = null;
     flags: MapObj[] = [];
     // HUD refs
     queueNode: Node = null; chatNode: Node = null; minimapG: Graphics = null;
@@ -257,6 +259,7 @@ export default class RokMain extends Component {
         if (this.serverArmyId <= 0 && city && city.cityId) {
             this.enableServerArmy(0, Number(city.cityId));
         }
+        this.refreshCityCoord();
         if (ServerSession.roleRes) {
             this.res.gold = Number(ServerSession.roleRes.gold || 0);
             this.updateRes();
@@ -268,6 +271,7 @@ export default class RokMain extends Component {
 
     /** 服务端城市数据更新（role.myCity 回包） */
     private onServerCityUpdated(): void {
+        this.refreshCityCoord();
         this.syncCityFromServer();
     }
 
@@ -404,7 +408,9 @@ export default class RokMain extends Component {
             rg.fillColor = new Color().fromHEX('#cbb98c');
             rg.rect(cx - cw / 2, cy - ch / 2, cw, ch); rg.fill();
         }
-        this.lab(this.mk('CityName', this.mapView, this.cityPos.x, this.cityPos.y+1100, 2200, 300), '维度觉醒·主城', 180, '#FFFFFF');
+        // 城池名称 + 坐标：两者共用 cityPos.x 作为水平中心，label 默认居中对齐，避免坐标相对城名错位
+        this.lab(this.mk('CityName', this.mapView, this.cityPos.x, this.cityPos.y+1180, 2200, 300), '维度觉醒·主城', 180, '#FFFFFF');
+        this.cityCoordLabel = this.lab(this.mk('CityCoord', this.mapView, this.cityPos.x, this.cityPos.y+880, 1600, 260), this.cityCoordText(), 150, '#FFE08A');
         // 资源点
         const resDefs = [
             ['food', 9000, 15000, 2], ['food', 15000, 9000, 3], ['wood', 7000, 10000, 2], ['wood', 17000, 14000, 4],
@@ -1502,11 +1508,10 @@ export default class RokMain extends Component {
             : 0;
         sideBtns.forEach(([icon, name, cb], i) => {
             const b = this.mk('Side' + i, this.hudRoot, sideX, sideTop - i * sideGap, 62, 62);
+            // 背景透明：只保留极淡的描边勾勒图标范围，不再绘制深色实心圆底
             const ring = this.mk('Ring', b, 0, 0, 58, 58);
             const rg2 = ring.addComponent(Graphics);
-            rg2.fillColor = new Color().fromHEX(UITheme.color.panelDeep); rg2.fillColor.a = 150;
-            rg2.circle(0, 0, 29); rg2.fill();
-            rg2.strokeColor = new Color().fromHEX(UITheme.color.gold); rg2.lineWidth = 2; rg2.strokeColor.a = 150;
+            rg2.strokeColor = new Color().fromHEX(UITheme.color.gold); rg2.lineWidth = 1.5; rg2.strokeColor.a = 90;
             rg2.circle(0, 0, 29); rg2.stroke();
             this.spr(b, icon, 46, 46); this.btn(b, cb);
             const lb = this.lab(this.mk('SideName' + i, b, 0, -41, 76, 18), name, 11, UITheme.color.text);
@@ -3235,6 +3240,18 @@ export default class RokMain extends Component {
         const ch = this.mainChapters[this.mainChapter - 1];
         if (!ch) return 0;
         return ch.steps.length ? Math.min(1, this.mainStep / ch.steps.length) : 0;
+    }
+    /** 主城坐标文案：联机时取服务端格子坐标，离线时用世界坐标折算的格子值 */
+    cityCoordText(): string {
+        const c = ServerSession.city;
+        if (c && Number.isFinite(Number(c.x)) && Number.isFinite(Number(c.y))) {
+            return `(${Math.floor(Number(c.x))}, ${Math.floor(Number(c.y))})`;
+        }
+        return `(${Math.floor(this.cityPos.x / 200)}, ${Math.floor(this.cityPos.y / 200)})`;
+    }
+    /** 服务端城市坐标更新后刷新主城名称下方的坐标标签（局部更新，不重建） */
+    private refreshCityCoord(): void {
+        if (this.cityCoordLabel && this.cityCoordLabel.isValid) this.cityCoordLabel.string = this.cityCoordText();
     }
     fmt(n: number): string { return n >= 10000 ? (n / 10000).toFixed(1) + '万' : '' + Math.floor(n); }
     updateRes() {

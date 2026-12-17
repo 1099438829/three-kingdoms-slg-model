@@ -12,9 +12,12 @@
 import {
     Node, UITransform, Size, v3, Color, Graphics, Label, Sprite,
     Button, UIOpacity, tween, view, director, EventTouch, sys,
+    ResolutionPolicy, screen,
 } from 'cc';
 
 export const UI_LAYER = 33554432; // UI_2D
+export const DESIGN_W = 720;
+export const DESIGN_H = 1280;
 
 /** 全局主题：颜色 / 字号 / 圆角 */
 export const UITheme = {
@@ -123,6 +126,120 @@ export function safeInsets(): SafeInsets {
 export function safeBounds(): SafeBounds {
     const s = viewSize(), i = safeInsets();
     return { ...i, width: Math.max(1, s.width - i.left - i.right), height: Math.max(1, s.height - i.top - i.bottom) };
+}
+
+// ============================================================================
+// 设备适配（手机 / 平板 / 折叠屏，竖屏 / 横屏）
+// ============================================================================
+
+export type UiDeviceKind = 'phone' | 'tablet' | 'foldable';
+
+export interface UiDeviceProfile {
+    kind: UiDeviceKind;
+    label: string;        // 中文设备类型（设置面板展示用）
+    portrait: boolean;
+    width: number;        // 逻辑可见宽（>= 720）
+    height: number;       // 逻辑可见高（>= 1280）
+    aspect: number;       // 物理屏幕长短边比（>= 1）
+    scale: number;        // 面板/弹窗缩放建议（平板/折叠屏宽屏适当放大，避免 UI 显小）
+    safe: SafeBounds;
+}
+
+let _lastFitKey = '';
+let _applyingResolution = false;
+
+/**
+ * 自适应设计分辨率（核心适配策略）：
+ *  - 竖屏且长宽比 >= 16:9：固定宽 720（高度 >= 1280，手机细长屏）
+ *  - 竖屏但较方（平板 4:3 / 折叠屏展开）：固定高 1280（宽度 >= 720，横向多出空间）
+ *  - 横屏（平板/折叠屏横向）：固定高 1280（宽度 >= 1280）
+ * 保证任意设备逻辑高度 >= 1280、逻辑宽度 >= 720，现有以 720×1280 为基准的坐标体系不溢出。
+ */
+export function installAdaptiveResolution(): void {
+    if (_applyingResolution) return;
+    let fw = 0, fh = 0;
+    try {
+        const ws = screen.windowSize;
+        fw = Number(ws && ws.width) || 0;
+        fh = Number(ws && ws.height) || 0;
+    } catch (e) { /* ignore */ }
+    if (fw <= 0 || fh <= 0) {
+        try {
+            const fs = view.getFrameSize();
+            fw = fs.width; fh = fs.height;
+        } catch (e) { return; }
+    }
+    if (fw <= 0 || fh <= 0) return;
+
+    let policy = ResolutionPolicy.FIXED_HEIGHT;
+    if (fh >= fw && (fh / fw) >= (DESIGN_H / DESIGN_W)) {
+        policy = ResolutionPolicy.FIXED_WIDTH; // 细长竖屏手机
+    }
+    const key = `${Math.round(fw)}x${Math.round(fh)}:${policy}`;
+    if (key === _lastFitKey) return; // 尺寸未变，避免 canvas-resize 递归
+    _lastFitKey = key;
+    _applyingResolution = true;
+    try {
+        view.setDesignResolutionSize(DESIGN_W, DESIGN_H, policy);
+    } catch (e) { /* ignore */ }
+    _applyingResolution = false;
+}
+
+/** 当前设备画像（手机 / 平板 / 折叠屏）与布局参数 */
+export function uiDevice(): UiDeviceProfile {
+    const s = viewSize();
+    const safe = safeBounds();
+    let fw = 0, fh = 0, dpr = 1;
+    try {
+        const ws = screen.windowSize;
+        fw = Number(ws && ws.width) || 0;
+        fh = Number(ws && ws.height) || 0;
+        dpr = Number(screen.devicePixelRatio) || 1;
+    } catch (e) { /* ignore */ }
+    if (fw <= 0 || fh <= 0) { fw = s.width; fh = s.height; dpr = 1; }
+    // 物理像素换算为近似 dp（CSS 像素），用于区分手机与平板
+    const dpW = fw / dpr, dpH = fh / dpr;
+    const shortDp = Math.min(dpW, dpH);
+    const longDp = Math.max(dpW, dpH);
+    const aspect = shortDp > 0 ? longDp / shortDp : 2;
+
+    let kind: UiDeviceKind = 'phone';
+    if (shortDp >= 600) kind = 'tablet';                 // iPad / Android 平板（短边 >= 600dp）
+    else if (aspect <= 1.55) kind = 'foldable';          // 展开态折叠屏接近方形
+
+    const label = kind === 'tablet' ? '平板' : kind === 'foldable' ? '折叠屏' : '手机';
+    // 逻辑宽度大于 900 说明是平板/折叠屏宽屏，面板可适当放大（不超过安全区）
+    const scale = s.width >= 1500 ? 1.28 : s.width >= 1180 ? 1.2 : s.width >= 900 ? 1.1 : 1;
+    return {
+        kind, label,
+        portrait: s.height >= s.width,
+        width: s.width, height: s.height,
+        aspect, scale, safe,
+    };
+}
+
+/**
+ * 让固定尺寸面板按安全区自动缩放（保留面板内部设计坐标，不重排内容）：
+ *  - 小屏 / 折叠屏横向：等比缩小到安全区内；
+ *  - 平板 / 折叠屏展开宽屏：最多放大到 uiDevice().scale。
+ */
+export function fitPanelScale(panel: Node, w: number, h: number): void {
+    if (!panel || !panel.isValid) return;
+    const dev = uiDevice();
+    const b = dev.safe;
+    const maxScale = Math.max(1, dev.scale);
+    const s = Math.max(0.45, Math.min(maxScale, (b.width - 12) / w, (b.height - 12) / h));
+    panel.setScale(s, s, 1);
+}
+
+/** 绑定面板自适应：立即适配 + 旋转/折叠屏展开时自动重新适配，面板销毁时自动解绑 */
+export function autoFitPanel(layer: Node, panel: Node, w: number, h: number): void {
+    const apply = () => { fitPanelScale(panel, w, h); };
+    apply();
+    view.on('canvas-resize', apply);
+    const cleanup = () => view.off('canvas-resize', apply);
+    if (layer && layer.isValid) layer.on(Node.EventType.NODE_DESTROYED, cleanup);
+    if (panel && panel.isValid) panel.on(Node.EventType.NODE_DESTROYED, cleanup);
 }
 
 export interface ModalHandle {
