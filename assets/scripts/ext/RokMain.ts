@@ -6,7 +6,7 @@
  * 自由行军：点击目标→部队沿直线连续移动→采集/战斗/返回；行军线流动箭头
  * 战斗：兵种克制（骑兵>步兵>弓兵>骑兵；攻城车克城+30%）、真实战损入医院（兵营治疗/自动恢复）
  */
-import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
+import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, Mask, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
 import Rok3D from './Rok3D';
 import DramaPlayer from './DramaPlayer';
 import LoadingView from './LoadingView';
@@ -33,6 +33,16 @@ interface MapObj { id: string; kind: string; node: Node; x: number; y: number; l
 interface March { id: number; unit: Node; line: Graphics; from: Vec2; to: Vec2; t: number; dur: number; target: MapObj | null; action: string; returning: boolean; troops: number; gathered: number; loadCap: number; gatherRate: number; gathering: boolean; prog: Node | null; cart: Node | null; server?: boolean; serverArmyId?: number; }
 interface BuildJob { kind: string; name: string; targetLevel: number; endAt: number; startAt?: number; server?: boolean; }
 interface TrainJob { count: number; endAt: number; }
+/** 战报结构化数据：VS 对比界面直接取字段，缺失时由 showBattleReport 从 lines/当前状态推导 */
+interface BattleReport {
+    title: string;
+    lines: string[];
+    win: boolean;
+    subtitle?: string;
+    selfName?: string; selfTroops?: number; selfAttack?: number; selfDefense?: number;
+    enemyName?: string; enemyTroops?: number; enemyAttack?: number; enemyDefense?: number; enemyLevel?: number;
+    tag?: string;
+}
 // 客户端建筑 → 服务端城内设施类型（server/data/conf/json/facility/facility.json）
 const FACILITY_BY_KIND: Record<string, number> = {
     iso_hall: 0, iso_lumber: 17, iso_farm: 19, iso_quarry: 20,
@@ -86,8 +96,8 @@ export default class RokMain extends Component {
     gachaCount = 0;          // 累计招募次数
     gachaPity = 0;           // 保底计数（10抽必出英雄）
     heroShards: Record<string, number> = {};   // 英雄碎片（升级/升星）
-    lastBattle: { title: string; lines: string[]; win: boolean } | null = null;
-    _pendingBattle: { title: string; lines: string[]; win: boolean } | null = null;
+    lastBattle: BattleReport | null = null;
+    _pendingBattle: BattleReport | null = null;
     _reportQueued = false;
     mainChapter = 1;         // 主线章节
     mainStep = 0;            // 主线步骤
@@ -772,7 +782,11 @@ export default class RokMain extends Component {
                 this.seenServerReports.add(Number(report.id));
                 GameSettings.vibrate(report.result === 2 ? 24 : 40);
                 this.log(`战报已生成：${report.result === 2 ? '战斗胜利' : '战斗失败'}（${report.x},${report.y}）`);
-                this.lastBattle = { title: report.result === 2 ? '攻城胜利' : '攻城结果', win: report.result === 2, lines: [`目标坐标：${report.x},${report.y}`, `耐久摧毁：${report.destroy || 0}`, report.occupy ? '已获得占领权' : '目标未被占领'] };
+                this.lastBattle = this.serverReportView(report, report.result === 2 ? '攻城胜利' : '攻城结果', [
+                    `目标坐标：${report.x},${report.y}`,
+                    `耐久摧毁：${report.destroy || 0}`,
+                    report.occupy ? '已获得占领权' : '目标未被占领',
+                ]);
                 this.showBattleReport();
             }
         }).catch(() => this.log('战报同步失败，请稍后打开战报查看。'));
@@ -1035,8 +1049,28 @@ export default class RokMain extends Component {
         const gb = this.generalBonus();
         const ctr = this.counterBonus(o.kind === 'enemy' ? 'city' : 'barb');
         const atkPow = m.troops * (1 + gb.attack / 100 + ctr);
-        const queueReport = (report: { title: string; lines: string[]; win: boolean }) => {
-            this._pendingBattle = report;
+        const queueReport = (report: BattleReport) => {
+            // 补齐 VS 对比界面所需的结构化数据（武将/兵力/攻防/克制提示）
+            const gen = this.generals.find(g => g.on);
+            const enemyName = o.data?.name || (o.kind === 'enemy' ? '敌方领主城' : '野蛮人营地');
+            const selfTroops = Math.max(0, m.troops);
+            const enemyTroops = o.kind === 'enemy' ? Math.max(0, o.amount) : Math.max(0, Math.round(o.level * 800 / 10));
+            const asOne = (n: number) => Math.round(n * 10) / 10;
+            const enriched: BattleReport = {
+                ...report,
+                subtitle: report.subtitle || `${enemyName} Lv${o.level}`,
+                selfName: report.selfName || (gen ? gen.name : this.troopType + '部队'),
+                selfTroops: report.selfTroops != null ? report.selfTroops : selfTroops,
+                selfAttack: report.selfAttack != null ? report.selfAttack : asOne(10 + gb.attack * 0.4 + this.troopBonus() * 0.05),
+                selfDefense: report.selfDefense != null ? report.selfDefense : asOne(8 + gb.defense * 0.4),
+                enemyName: report.enemyName || enemyName,
+                enemyTroops: report.enemyTroops != null ? report.enemyTroops : enemyTroops,
+                enemyLevel: report.enemyLevel != null ? report.enemyLevel : o.level,
+                enemyAttack: report.enemyAttack != null ? report.enemyAttack : asOne(8 + o.level * 1.8),
+                enemyDefense: report.enemyDefense != null ? report.enemyDefense : asOne(6 + o.level * 1.6),
+                tag: report.tag || (ctr > 0 ? `${this.troopType}克制目标 · 伤害 +${Math.round(ctr * 100)}%` : '势力均敌 · 无克制加成'),
+            };
+            this._pendingBattle = enriched;
             if (this._reportQueued) return;
             this._reportQueued = true;
             this.scheduleOnce(() => {
@@ -2468,7 +2502,7 @@ export default class RokMain extends Component {
                 const title = win ? '胜利' : Number(report.result) === 1 ? '平局' : '失败';
                 const text = `${title} · 坐标(${report.x},${report.y}) · 摧毁 ${report.destroy || 0} 耐久${report.occupy ? ' · 已占领' : ''}`;
                 this.moduleAction('Report' + i, 210 - i * 72, text, () => {
-                    this.lastBattle = { title: '服务端战报', win, lines: [text, `战报编号：${report.id}`, '战斗结果由服务器结算'] };
+                    this.lastBattle = this.serverReportView(report, win ? '战斗胜利' : '战斗失败', [text, `战报编号：${report.id}`, '战斗结果由服务器结算']);
                     this.showBattleReport();
                 });
             });
@@ -2476,23 +2510,179 @@ export default class RokMain extends Component {
         }).catch(() => this.log('战报服务暂不可用。'));
     }
 
+    /** 服务端战报（含 b_a_army / b_d_army 兵力数组）→ VS 对比数据 */
+    private serverReportView(report: any, title: string, lines: string[]): BattleReport {
+        const win = Number(report?.result) === 2;
+        const parseArmy = (s: any): number => {
+            try {
+                const arr = typeof s === 'string' ? JSON.parse(s) : s;
+                if (Array.isArray(arr)) return arr.reduce((sum: number, v: any) => sum + (Number(v) || 0), 0);
+            } catch (e) { /* 忽略异常数据 */ }
+            return 0;
+        };
+        const gb = this.generalBonus();
+        const asOne = (n: number) => Math.round(n * 10) / 10;
+        const gen = this.generals.find(g => g.on);
+        const enemyLevel = Math.max(1, Number(report?.level) || 3);
+        const selfTroops = parseArmy(report?.b_a_army) || Math.max(0, Math.round(this.troops));
+        const enemyTroops = parseArmy(report?.b_d_army) || Math.max(0, Math.round(selfTroops * (win ? 0.8 : 1.2)));
+        return {
+            title, win, lines,
+            subtitle: `${win ? '胜利' : '失利'} · 坐标(${report?.x || 0},${report?.y || 0}) · 耐久-${report?.destroy || 0}`,
+            selfName: gen ? gen.name : this.troopType + '部队',
+            selfTroops, selfAttack: asOne(10 + gb.attack * 0.4 + this.troopBonus() * 0.05), selfDefense: asOne(8 + gb.defense * 0.4),
+            enemyName: report?.d_name || '敌方营地', enemyTroops, enemyLevel,
+            enemyAttack: asOne(8 + enemyLevel * 1.8), enemyDefense: asOne(6 + enemyLevel * 1.6),
+            tag: win ? '战斗胜利 · 战果已同步' : '战斗失利 · 战报已同步',
+        };
+    }
+
+    /** 战前对峙风格战报：全屏渐变底 + 双阵营卡片 + VS + 攻防兵力对比条，点击任意处关闭 */
     showBattleReport() {
         if (!this.lastBattle) return;
         const b = this.lastBattle;
+        this.lastBattle = null;
         this.closeModule();
-        const panel = this.openModalPanel('BattleReport', 570, 660);
-        this.lab(this.mk('Title', panel, 0, 275, 420, 42), b.title, 28, b.win ? '#5CD97A' : '#E85C5C');
-        const close = this.mk('Close', panel, 245, 275, 50, 45);
-        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
-        this.btn(close, () => { this.lastBattle = null; this.closeModule(); });
-        // 战果图标区
-        const icon = this.mk('BIcon', panel, 0, 185, 100, 100);
-        this.rect(icon, b.win ? '#2E5A3C' : '#5A2E2E', 245, 16);
-        this.lab(this.mk('BI', icon, 0, 0, 90, 60), b.win ? '胜' : '败', 40, b.win ? '#5CD97A' : '#E85C5C');
-        b.lines.forEach((ln, i) => {
-            this.lab(this.mk('BL' + i, panel, 0, 100 - i * 48, 500, 40), ln, 16, '#EAF6F6');
+        const vs = this.viewSize();
+        const safe = safeBounds();
+        const col = (hex: string, a = 255) => { const c = new Color().fromHEX(hex); c.a = a; return c; };
+
+        const layer = UiKit.node('BattleReportLayer', this.hudRoot, 0, 0, vs.width, vs.height);
+        this.modulePanel = layer;
+        const bg = UiKit.node('BRBg', layer, 0, 0, vs.width, vs.height);
+        const bgg = bg.addComponent(Graphics);
+        bgg.fillColor = col('#0D151D'); bgg.rect(-vs.width / 2, -vs.height / 2, vs.width, vs.height); bgg.fill();
+        bgg.fillColor = col('#17324B', 155); bgg.circle(-vs.width * 0.34, vs.height * 0.26, vs.width * 0.62); bgg.fill();
+        bgg.fillColor = col('#4A2026', 140); bgg.circle(vs.width * 0.40, -vs.height * 0.16, vs.width * 0.58); bgg.fill();
+        UiKit.button(bg, () => this.closeModule());
+
+        // 720×1280 基准内容，按安全区等比缩放；平板/折叠屏最多放大到 1.35
+        const root = UiKit.node('BRContent', layer, 0, 0, 720, 1280);
+        const sc = Math.max(0.62, Math.min(safe.width / 720, safe.height / 1280, 1.35));
+        root.setScale(sc, sc);
+
+        // 顶部标题 / 副标题
+        const title = this.lab(this.mk('BRTitle', root, 0, 350, 640, 46), '战 报 结 算', 25, UITheme.color.text);
+        title.horizontalAlign = Label.HorizontalAlign.CENTER;
+        const sub = this.lab(this.mk('BRSub', root, 0, 316, 640, 32),
+            `${b.title}${b.subtitle ? ' · ' + b.subtitle : ''}`, 16, b.win ? '#8FD3A0' : '#E88A8A');
+        sub.horizontalAlign = Label.HorizontalAlign.CENTER;
+
+        // 左：我军 / 右：敌军
+        this.buildBattleCard(root, -184, 140, true, b, col, vs);
+        this.buildBattleCard(root, 184, 140, false, b, col, vs);
+
+        // 中央金色菱形 VS
+        const diamond = this.mk('BRVs', root, 0, 158, 104, 104);
+        diamond.angle = 45;
+        const dg = diamond.addComponent(Graphics);
+        dg.fillColor = col('#F5C542'); dg.roundRect(-52, -52, 104, 104, 14); dg.fill();
+        dg.lineWidth = 3; dg.strokeColor = col('#FFE9A8'); dg.roundRect(-52, -52, 104, 104, 14); dg.stroke();
+        const vsLab = this.lab(this.mk('BRVsText', root, 0, 158, 100, 64), 'VS', 34, '#3A2E12');
+        vsLab.horizontalAlign = Label.HorizontalAlign.CENTER;
+
+        // 兵力 / 攻击 / 防御 三条对比
+        const cmp = this.mk('BRCompare', root, 0, -160, 660, 280);
+        const cg = cmp.addComponent(Graphics);
+        cg.fillColor = col('#1D252B', 238); cg.roundRect(-330, -140, 660, 280, 20); cg.fill();
+        cg.lineWidth = 1.5; cg.strokeColor = col('#3B474F', 190); cg.roundRect(-330, -140, 660, 280, 20); cg.stroke();
+        const one = (n: any) => Math.max(0, Math.round(Number(n) || 0));
+        const dec = (n: any) => Math.round((Number(n) || 0) * 10) / 10;
+        this.battleCompareRow(cmp, 90, '兵力对比', one(b.selfTroops != null ? b.selfTroops : this.troops), one(b.enemyTroops), '#3AA6FF', '#E86A6A', (v) => '' + v, col);
+        this.battleCompareRow(cmp, 0, '攻击对比', dec(b.selfAttack != null ? b.selfAttack : 10 + this.generalBonus().attack * 0.4), dec(b.enemyAttack), '#3AA6FF', '#E86A6A', (v) => v.toFixed(1), col);
+        this.battleCompareRow(cmp, -90, '防御对比', dec(b.selfDefense != null ? b.selfDefense : 8 + this.generalBonus().defense * 0.4), dec(b.enemyDefense), '#3AA6FF', '#E86A6A', (v) => v.toFixed(1), col);
+
+        // 克制/结算提示胶囊
+        const pill = this.mk('BRTag', root, 0, -338, 360, 50);
+        const pg = pill.addComponent(Graphics);
+        pg.fillColor = col('#28343B', 225); pg.roundRect(-180, -25, 360, 50, 25); pg.fill();
+        pg.lineWidth = 1.5; pg.strokeColor = col('#4A5962', 200); pg.roundRect(-180, -25, 360, 50, 25); pg.stroke();
+        const tagLab = this.lab(pill, b.tag || '势力均敌 · 无克制加成', 16, '#C6CFD4');
+        tagLab.horizontalAlign = Label.HorizontalAlign.CENTER;
+
+        // 战报明细（保留原有文字信息，压缩排在底部）
+        const detail = b.lines.slice(0, 3).join('  |  ');
+        const dl = this.lab(this.mk('BRDetail', root, 0, -430, 660, 44), detail, 13, '#AEBCC4');
+        dl.horizontalAlign = Label.HorizontalAlign.CENTER;
+        const hint = this.lab(this.mk('BRHint', root, 0, -585, 640, 34), '战报详情 · 点击任意处关闭', 14, '#7E8C94');
+        hint.horizontalAlign = Label.HorizontalAlign.CENTER;
+    }
+
+    /** 单个阵营卡片：标签 + 圆形头像 + 名字 + 兵力 + 兵种数量 */
+    private buildBattleCard(root: Node, x: number, y: number, self: boolean, b: BattleReport,
+                            col: (hex: string, a?: number) => Color, vs: { width: number; height: number }): void {
+        const w = 300, h = 310;
+        const main = self ? '#3AA6FF' : '#E85C5C';
+        const card = this.mk(self ? 'BRSelf' : 'BREnemy', root, x, y, w, h);
+        const g = card.addComponent(Graphics);
+        g.fillColor = col(self ? '#12324C' : '#3A171A', 235); g.roundRect(-w / 2, -h / 2, w, h, 22); g.fill();
+        g.lineWidth = 2.5; g.strokeColor = col(main, 215); g.roundRect(-w / 2, -h / 2, w, h, 22); g.stroke();
+
+        const badge = this.mk('Badge', card, 0, h / 2 - 28, 120, 40);
+        const bg = badge.addComponent(Graphics);
+        bg.fillColor = col(main); bg.roundRect(-60, -20, 120, 40, 20); bg.fill();
+        const bl = this.lab(badge, self ? '我军' : '敌军', 18, '#FFFFFF');
+        bl.horizontalAlign = Label.HorizontalAlign.CENTER;
+
+        const av = this.mk('Avatar', card, 0, 58, 112, 112);
+        const ag = av.addComponent(Graphics);
+        ag.fillColor = col('#0E1B26'); ag.circle(0, 0, 56); ag.fill();
+        // 圆形裁剪头像：Mask 椭圆遮罩 + 武将/蛮兵头像，贴近参考图圆形头像
+        const clip = this.mk('Clip', av, 0, 0, 100, 100);
+        const mask = clip.addComponent(Mask);
+        mask.type = Mask.Type.GRAPHICS_ELLIPSE;
+        const portrait = this.mk('Portrait', clip, 0, 0, 100, 100);
+        this.spr(portrait, self ? 'lord_avatar' : 'map_barbarian', 100, 100);
+        // 圆环描边叠在头像上方
+        const ring = this.mk('Ring', av, 0, 0, 112, 112);
+        const rg = ring.addComponent(Graphics);
+        rg.lineWidth = 4; rg.strokeColor = col(main, 240); rg.circle(0, 0, 55); rg.stroke();
+
+        const name = this.lab(this.mk('Name', card, 0, -20, w - 20, 34),
+            self ? (b.selfName || '我军部队') : (b.enemyName || '敌军部队'), 21, '#FFFFFF');
+        name.horizontalAlign = Label.HorizontalAlign.CENTER;
+        const troopLab = this.lab(this.mk('TroopCap', card, 0, -54, 160, 26), '兵力', 14, '#9FB2BC');
+        troopLab.horizontalAlign = Label.HorizontalAlign.CENTER;
+        const num = this.lab(this.mk('TroopNum', card, 0, -90, 220, 48),
+            '' + (self ? (b.selfTroops != null ? b.selfTroops : this.troops) : (b.enemyTroops != null ? b.enemyTroops : 0)), 34, main);
+        num.horizontalAlign = Label.HorizontalAlign.CENTER;
+
+        // 底部兵种小标记（避免新增位图，用小幅圆形+数量表示）
+        const mark = this.mk('Units', card, 0, -132, w - 30, 34);
+        const counts = self ? [Math.round((b.selfTroops != null ? b.selfTroops : this.troops) * 0.4), Math.round((b.selfTroops != null ? b.selfTroops : this.troops) * 0.6)]
+            : [Math.max(0, b.enemyTroops != null ? b.enemyTroops : 0)];
+        let cursor = -((counts.length - 1) * 100) / 2;
+        counts.forEach((cnt, i) => {
+            const unit = this.mk('U' + i, mark, cursor, 0, 92, 32);
+            const ug = unit.addComponent(Graphics);
+            ug.fillColor = col(self ? '#1E4B6B' : '#5A2226', 220); ug.roundRect(-46, -16, 92, 32, 16); ug.fill();
+            const ul = this.lab(unit, `${self ? (i === 0 ? '步' : '骑') : '守'} ${cnt}`, 14, '#D8E4E8');
+            ul.horizontalAlign = Label.HorizontalAlign.CENTER;
+            cursor += 100;
         });
-        this.moduleAction('OK', -255, '确定', () => { this.lastBattle = null; this.closeModule(); });
+        void vs;
+    }
+
+    /** 一条对比：标题 + 左右数值 + 按占比着色的双向进度条 */
+    private battleCompareRow(parent: Node, y: number, label: string, lv: number, rv: number,
+                             lc: string, rc: string, fmt: (n: number) => string,
+                             col: (hex: string, a?: number) => Color): void {
+        const title = this.lab(this.mk('CL_' + label, parent, 0, y + 24, 300, 26), label, 14, '#C9D3D8');
+        title.horizontalAlign = Label.HorizontalAlign.CENTER;
+        const ll = this.lab(this.mk('CV_' + label, parent, -282, y - 12, 96, 30), fmt(lv), 18, lc);
+        ll.horizontalAlign = Label.HorizontalAlign.CENTER;
+        const rl = this.lab(this.mk('CV2_' + label, parent, 282, y - 12, 96, 30), fmt(rv), 18, rc);
+        rl.horizontalAlign = Label.HorizontalAlign.CENTER;
+
+        const barW = 440;
+        const bar = this.mk('CB_' + label, parent, 0, y - 14, barW, 14);
+        const g = bar.addComponent(Graphics);
+        g.fillColor = col('#2B363D'); g.roundRect(-barW / 2, -7, barW, 14, 7); g.fill();
+        const ratio = lv + rv > 0 ? Math.max(0.06, Math.min(0.94, lv / (lv + rv))) : 0.5;
+        const lw = barW * ratio, rw = barW - lw;
+        g.fillColor = col(lc); g.roundRect(-barW / 2, -7, lw, 14, 7); g.fill();
+        g.fillColor = col(rc); g.roundRect(barW / 2 - rw, -7, rw, 14, 7); g.fill();
+        g.fillColor = col('#D9E2E6', 190); g.rect(-1.5, -9, 3, 18); g.fill();
     }
 
     // ================= 主线任务（章节推进，万国觉醒风格） =================
