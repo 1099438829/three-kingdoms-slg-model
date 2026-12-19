@@ -135,3 +135,11 @@ adb install -r -d <apk>                 # 屏幕亮时通常一次 Success
 - 结论：此项目 Cocos 3.8.5 的多相机 clearFlags/priority 组合在真机上不可靠，**保持默认配置**（3D 相机 priority=0 + DEPTH_ONLY；2D 相机 visibility=UI_2D、默认 SOLID_COLOR 清屏；地图 Bg 不透明）。
 - 3D 模型盖住 HUD 的问题，用"不生成会漂浮的 3D 装饰"（删掉 build3D 里随机散布的 tree/bamboo/grass/npc）解决，而不是改相机层级。
 - 回滚已同步的方法时用只替换目标方法的脚本，不要重复跑会插入新方法的全量同步脚本（会重复插入）。
+
+### 绿屏真正根因：构建产物方法缺失（必查，2026-12-19）
+- 现象：真机整屏纯草地绿 (125,184,90)，无 UI。
+- 排查：**抓 logcat 看 `Uncaught Exception`**（Cocos JS 异常会进 logcat，带 assets/main/index.js 行号和函数名），本次是 `TypeError: this.cityCoordText is not a function at RokMain.buildWorld`——buildWorld 早期崩溃导致整个场景没构建。
+- 根因：构建产物 index.js 方法远少于源码（源码 160 / 产物 134），缺 28 个。手工同步单个方法会不断漏。
+- 必做校验（每次改完 index.js）：用括号匹配脚本对比源码与产物的方法名集合差集，把缺失方法一次性补齐。脚本要点：正确跳过字符串/模板串/`//`/`/* */` 注释后再数花括号；正则 `^\s{4}METHOD(...)\{` 取方法定义。排除 `switch` 等误匹配。
+- 补齐方法后检查新引用的模块符号（如 safeInsets）是否在产物模块内已 import，否则运行时 ReferenceError。
+- 别再误判为相机 clearFlags/priority 问题——那次回滚浪费了一轮。
