@@ -96,6 +96,24 @@ adb exec-out screencap -p > /tmp/shot.png
 - 真机连本机服务：在游戏内注入 `window.__SERVER_URL__ = 'ws://<本机局域网IP>:8004'`（或改 `GameConfig.serverUrl` 后重新打包）。
 - 若 `adb devices` 为空：`adb kill-server && adb start-server`，仍为空则等待设备重连。
 
+### vivo 安装被拒 `INSTALL_FAILED_ABORTED: User rejected permissions`（高频坑）
+根因通常是**屏幕熄屏/锁屏时 vivo 拒绝 USB 静默安装**，并非纯净模式拦截页。处理（装前确认屏幕亮着在桌面）：
+```bash
+adb shell input keyevent 3              # HOME 回桌面
+adb shell input keyevent KEYCODE_WAKEUP # 点亮
+adb shell settings put system screen_off_timeout 600000  # 延长亮屏，防中途熄灭
+adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png /tmp/s.png  # 截图确认屏幕亮着
+adb install -r -d <apk>                 # 屏幕亮时通常一次 Success
+```
+若仍拒绝，再查是否有 vivo 拦截页（`PackageInterceptActivity`）。
+
+### 构建产物 index.js 方法缺失导致 HUD 错位（历史遗留坑）
+`build/android/data/assets/main/index.js` 是**手工同步的滞后构建产物**，被 `.gitignore` 忽略、不在版本控制。源码 `RokMain.ts` 新增的 private 方法可能没同步进去。
+- 典型事故：`setMenuActive()` 源码有、index.js 只有调用无定义 → `buildHUD()` 执行到 `this.setMenuActive(0)` 抛 `TypeError` → 其后 `topBar/botBar/menuBar` 赋值与 `layoutHud()` 全不执行 → 顶栏消失、底栏堆在屏幕中间。
+- 排查：`grep -n 'xxx(' index.js` 若只有调用没有 `方法名(...) {` 定义即缺失；把方法体补进 RokMain 类的合适位置（如 `layoutHud` 定义前），`node --check` 校验。
+- 诊断 UI 定位：Cocos debug 构建 console.log **不转发到 logcat**。可临时把诊断文字写入某个可见 `Label.string`（如 `this.menuLabels[0].string`），真机截图读取，之后务必移除诊断代码。
+- 每次改完 index.js 必须单独清缓存再打包（见上文 intermediates/assets），否则 APK 不更新。
+
 ## 6. 提交前检查清单
 
 1. `cd server && go build ./server/slgserver/... ./server/loginserver/... ./net/...` → exit 0
