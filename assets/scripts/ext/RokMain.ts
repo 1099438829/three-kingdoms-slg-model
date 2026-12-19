@@ -317,6 +317,17 @@ export default class RokMain extends Component {
             ['commander_archer', 'portraits/commander_archer'],
             ['commander_cav', 'portraits/commander_cav'],
             ['commander_sage', 'portraits/commander_sage'],
+            // 背包/商店页道具图标（构建产物已含这些资源）
+            ['mat_iron', 'item/mat_iron'], ['mat_crystal', 'item/mat_crystal'],
+            ['mat_leather', 'item/mat_leather'], ['mat_oak', 'item/mat_oak'],
+            ['book', 'item/item_book_knowledge'], ['spd_build', 'item/item_speedup_build'],
+            ['spd_train', 'item/item_speedup_train'], ['spd_heal', 'item/item_speedup_heal'],
+            ['spd_research', 'item/item_speedup_research'], ['attack_boost', 'item/item_attack_boost'],
+            ['gather_boost', 'item/item_gather_boost'], ['shield', 'item/item_shield'],
+            ['teleport', 'item/item_teleport_random'], ['equip_helmet', 'item/equip_helmet_t2'],
+            ['equip_weapon', 'item/equip_weapon_t3'], ['equip_chest', 'item/equip_chest_t2'],
+            ['res_food', 'map/res_food'], ['res_wood', 'map/res_wood'],
+            ['res_stone', 'map/res_stone'], ['res_gold', 'map/res_gold'], ['res_crystal', 'map/res_crystal'],
         ];
         return Promise.all([
             ...names.map(n => new Promise<void>(res => {
@@ -1531,6 +1542,7 @@ export default class RokMain extends Component {
         // 右中功能钮（固定，不受安全区影响）
         const sideBtns: [string, string, Function][] = [
             ['btn_bag', '背包', () => this.openModule('bag')],
+            ['icon_trophy', '商店', () => this.openShopView()],
             ['btn_activity', '活动', () => this.openModule('activity')],
             ['btn_alliance', '联盟', () => this.openModule('alliance')],
             ['btn_task', '任务', () => this.openModule('task')],
@@ -1594,7 +1606,7 @@ export default class RokMain extends Component {
         // 图标 key 均来自已加载的 spriteCache，无需额外资源
         const menuDefs: [string, string, Function][] = [
             ['iso_hall',      '主城', () => { this.closeModule(); if (!this.inCity) this.toggleCity(); }],
-            ['lord_avatar',   '统帅', () => this.openCommanderSelect()],
+            ['lord_avatar',   '统帅', () => this.openCommanderList()],
             ['map_barbarian', '出征', () => this.openMainTab('出征')],
             ['btn_alliance',  '联盟', () => this.openModule('alliance')],
             ['btn_activity',  '赛季', () => this.openMainTab('赛季')],
@@ -1788,39 +1800,9 @@ export default class RokMain extends Component {
         this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
         this.btn(close, () => this.closeModule());
         if (kind === 'bag') {
-            this.lab(this.mk('Hint', panel, 0, 220, 500, 30), '资源道具 · 每件使用后增加 1000 资源', 16);
-            const keys: ('food'|'wood'|'stone'|'gold')[] = ['food','wood','stone','gold'];
-            const names = {food:'食物',wood:'木材',stone:'石料',gold:'金币'};
-            keys.forEach((k,i) => this.moduleAction('Item'+k, 150-i*100,
-                `${names[k]} ×${this.bag[k]}      使用`, () => {
-                    if (this.bag[k] < 1) return;
-                    this.bag[k]--; this.res[k] += 1000; this.updateRes(); this.log(`使用${names[k]}道具 +1000`);
-                    this.openModule('bag');
-                }, this.bag[k] > 0));
-            // 服务端权威背包 / 铁匠铺（ext.item.* / ext.forge.*）
-            const extOpen = (name: string) => {
-                if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
-                ExtModule.sync();
-                ExtUIRouter.open({ name });
-            };
-            const mkExtBtn = (x: number, text: string, cb: () => void) => {
-                const b = this.mk('ExtBtn' + text, panel, x, -250, 168, 50);
-                this.rect(b, '#3B6F9C', 245, 10);
-                this.lab(b, text, 14, '#FFFFFF');
-                this.btn(b, cb);
-            };
-            mkExtBtn(-176, '服务端背包', () => extOpen('ItemBag'));
-            mkExtBtn(0, '铁匠铺', () => extOpen('Forge'));
-            mkExtBtn(176, '统帅装备', () => {
-                if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
-                ExtGeneralProxy.getInstance().myGenerals().then(res => {
-                    const list = res && res.msg && res.msg.generals ? res.msg.generals : [];
-                    const gid = list.length ? Number(list[0].id) : 0;
-                    if (!gid) { this.log('暂无可用武将，先招募武将后再穿戴装备。'); return; }
-                    ExtModule.sync();
-                    ExtUIRouter.open({ name: 'GeneralEquip', generalId: gid });
-                }).catch(() => this.log('武将列表获取失败，请检查服务器连接。'));
-            });
+            // 背包已迁移到 openBagView（参考图风格）：网格道具 + 分类标签 + 服务端背包入口
+            this.closeModule();
+            this.openBagView();
         } else if (kind === 'activity') {
             // 活动中心：竞技场 / 寻宝 / 世界BOSS / 每日试炼 / 签到
             const tabs: [string, string][] = [['arena', '竞技场'], ['treasure', '寻宝'], ['boss', '世界BOSS'], ['trial', '试炼'], ['sign', '签到']];
@@ -2932,6 +2914,297 @@ export default class RokMain extends Component {
                 '返回', () => this.closeModule(), UITheme.color.slot);
         };
         render();
+    }
+
+    // ================= 参考图风格：背包 / 英雄列表 / 商店 =================
+    /** 品质渐变圆角卡（上浅下深），返回卡片节点，供图标/角标作为子节点挂载 */
+    private refGradCard(parent: Node, name: string, x: number, y: number, w: number, h: number,
+                        top: string, bottom: string, radius = 12): Node {
+        const n = this.mk(name, parent, x, y, w, h);
+        const g = n.addComponent(Graphics);
+        const steps = 12, seg = h / steps;
+        for (let i = 0; i < steps; i++) {
+            g.fillColor = new Color().fromHEX(lerpHex(top, bottom, i / (steps - 1)));
+            g.rect(-w / 2, h / 2 - (i + 1) * seg, w, seg + 1); g.fill();
+        }
+        const edge = this.mk('Edge', n, 0, 0, w, h);
+        const eg = edge.addComponent(Graphics);
+        const ec = new Color().fromHEX('#FFFFFF'); ec.a = 95;
+        eg.strokeColor = ec; eg.lineWidth = 2;
+        eg.roundRect(-w / 2, -h / 2, w, h, radius); eg.stroke();
+        return n;
+    }
+
+    /** 参考图统一页头：棕色条 + 返回箭头 + 标题 + 右侧按钮，返回内容起始 y */
+    private refPageHeader(panel: Node, title: string, rightText = '', rightCb?: Function): number {
+        const ut = panel.getComponent(UITransform);
+        const pw = ut.width, ph = ut.height, barH = 92;
+        const bar = this.mk('RHeader', panel, 0, ph / 2 - barH / 2, pw, barH);
+        this.rect(bar, '#6B4A32', 255, 0);
+        const back = this.mk('RBack', bar, -pw / 2 + 48, 0, 56, 56);
+        this.lab(back, '←', 42, '#5FD0D6');
+        this.btn(back, () => this.closeModule());
+        this.lab(this.mk('RTitle', bar, -pw / 2 + 96, 0, 320, 44), title, 30, '#FFF3DC');
+        if (rightText) {
+            const rb = this.mk('RRight', bar, pw / 2 - 104, 0, 172, 54);
+            this.rect(rb, '#7A563C', 235, 14);
+            this.lab(rb, rightText, 20, '#FFF3DC');
+            if (rightCb) this.btn(rb, rightCb);
+        }
+        return ph / 2 - barH;
+    }
+
+    /** 背包页（参考图1）：分类标签 + 4 列道具网格 + 品质角标 + 数量 */
+    openBagView() {
+        this.closeModule();
+        const panel = this.openModalPanel('BagView', 720, 1260);
+        const pw = panel.getComponent(UITransform).width;
+        const ph = panel.getComponent(UITransform).height;
+        this.rect(panel, '#EAD9B5', 255, 18);
+        const top = this.refPageHeader(panel, '背包', '整理', () => this.log('背包已整理'));
+
+        const tabs: [string, string, boolean][] = [['res','资源',false], ['speed','加速',false],
+            ['buff','增益',true], ['equip','装备',false], ['other','其他',true]];
+        const cur = (this as any)._bagTab || 'res';
+        const tabW = (pw - 28) / tabs.length;
+        tabs.forEach(([id, name, dot], i) => {
+            const x = -((tabs.length - 1) * tabW) / 2 + i * tabW;
+            const on = cur === id;
+            const tb = this.mk('BagTab' + i, panel, x, top - 46, tabW - 6, 58);
+            this.rect(tb, on ? '#C9905A' : '#B08A62', 255, 12);
+            this.lab(tb, name, 21, on ? '#FFFFFF' : '#F6EAD0');
+            if (dot) { const d = this.mk('BDot', tb, tabW / 2 - 22, 20, 14, 14); this.rect(d, '#E2413A', 255, 7); }
+            this.btn(tb, () => { (this as any)._bagTab = id; this.openBagView(); });
+        });
+
+        type BagItem = { key: string; badge: string; count: number; tier: number; name: string; use: () => void };
+        const q = (n: number) => this.fmt(n);
+        let items: BagItem[] = [];
+        if (cur === 'res') {
+            items = [
+                { key:'iso_gold', badge:'1', count:290, tier:3, name:'宝石', use:()=>{ this.res.gem += 100; } },
+                { key:'map_res_gold', badge:'10', count:20, tier:3, name:'宝石袋', use:()=>{ this.res.gem += 500; } },
+                { key:'iso_castle_v2_alpha', badge:'100', count:9, tier:4, name:'宝箱', use:()=>{ this.res.gem += 2000; } },
+                { key:'map_res_food', badge:'1万', count:this.bag.food, tier:2, name:'食物', use:()=>{ this.bag.food--; this.res.food += 10000; } },
+                { key:'map_res_wood', badge:'1000', count:this.bag.wood, tier:2, name:'木材', use:()=>{ this.bag.wood--; this.res.wood += 1000; } },
+                { key:'map_res_stone', badge:'1000', count:this.bag.stone, tier:1, name:'石料', use:()=>{ this.bag.stone--; this.res.stone += 1000; } },
+                { key:'res_gold', badge:'100', count:this.bag.gold, tier:2, name:'金币', use:()=>{ this.bag.gold--; this.res.gold += 1000; } },
+                { key:'mat_iron', badge:'100', count:this.materials.iron, tier:1, name:'铁锭', use:()=>{ this.log('铁锭用于锻造装备'); } },
+                { key:'mat_crystal', badge:'100', count:this.materials.crystal, tier:3, name:'晶簇', use:()=>{ this.log('晶簇用于统帅升星'); } },
+                { key:'res_crystal', badge:'100', count:this.materials.leather, tier:2, name:'皮革', use:()=>{ this.log('皮革用于装备打造'); } },
+                { key:'mat_oak', badge:'100', count:this.materials.oak, tier:1, name:'橡木', use:()=>{ this.log('橡木用于装备打造'); } },
+                { key:'map_res_gold', badge:'100', count:this.res.points, tier:4, name:'积分', use:()=>{ this.log('积分可在商店兑换'); } },
+            ];
+        } else if (cur === 'speed') {
+            items = [
+                { key:'spd_build', badge:'5分钟', count:this.speedups, tier:2, name:'建筑加速', use:()=>{ this.log('加速道具已在升级中自动消耗'); } },
+                { key:'spd_train', badge:'1小时', count:this.speedups, tier:2, name:'训练加速', use:()=>{ this.log('加速道具已在训练中自动消耗'); } },
+                { key:'spd_heal', badge:'5分钟', count:this.speedups, tier:1, name:'治疗加速', use:()=>{ this.log('伤兵恢复可使用加速'); } },
+                { key:'spd_research', badge:'1小时', count:this.speedups, tier:3, name:'研究加速', use:()=>{ this.log('科技研究可使用加速'); } },
+                { key:'teleport', badge:'1', count:2, tier:3, name:'定点迁城', use:()=>{ this.log('迁城道具'); } },
+                { key:'map_flag', badge:'1', count:3, tier:2, name:'联盟旗帜', use:()=>{ this.log('联盟旗帜'); } },
+            ];
+        } else if (cur === 'buff') {
+            items = [
+                { key:'attack_boost', badge:'60分钟', count:2, tier:4, name:'攻击加成', use:()=>{ this.log('战斗攻击 +10%（短时间）'); } },
+                { key:'gather_boost', badge:'8小时', count:4, tier:3, name:'采集加成', use:()=>{ this.log('采集速度 +10%（短时间）'); } },
+                { key:'shield', badge:'1天', count:1, tier:4, name:'和平护盾', use:()=>{ this.log('商城道具：守护城市'); } },
+                { key:'book', badge:'1', count:this.heroShards.iron || 0, tier:3, name:'统帅经验书', use:()=>{ this.log('用于统帅升级'); } },
+            ];
+        } else if (cur === 'equip') {
+            items = [
+                { key:'equip_helmet', badge:'T2', count:1, tier:3, name:'头盔', use:()=>{ this.log('统帅装备：头盔'); } },
+                { key:'equip_weapon', badge:'T3', count:1, tier:4, name:'武器', use:()=>{ this.log('统帅装备：武器'); } },
+                { key:'equip_chest', badge:'T2', count:1, tier:3, name:'胸甲', use:()=>{ this.log('统帅装备：胸甲'); } },
+                { key:'iso_alliance', badge:'T2', count:1, tier:2, name:'套装', use:()=>{ this.log('集齐套装激活加成'); } },
+            ];
+        } else {
+            items = [
+                { key:'map_pass', badge:'1', count:5, tier:2, name:'通关令', use:()=>{ this.log('关卡通行道具'); } },
+                { key:'map_sanctuary', badge:'1', count:2, tier:4, name:'圣坛印记', use:()=>{ this.log('圣坛占领凭证'); } },
+                { key:'map_barbarian', badge:'1', count:8, tier:1, name:'蛮兵讨伐令', use:()=>{ this.log('讨伐野蛮人消耗'); } },
+                { key:'iso_academy', badge:'1', count:1, tier:3, name:'科技卷轴', use:()=>{ this.log('学院科技道具'); } },
+            ];
+        }
+
+        const tierColors: [string, string][] = [
+            ['#9AA4AE','#6E7781'], ['#6FC25C','#3F8A36'], ['#5B9BE0','#2F63A6'],
+            ['#A974DC','#6B42A2'], ['#F0A94E','#C06C18'],
+        ];
+        const cols = 4, gap = 14, cardW = (pw - 32 - gap * (cols - 1)) / cols, cardH = cardW + 6;
+        items.forEach((it, i) => {
+            const col = i % cols, row = Math.floor(i / cols);
+            const x = -((cols - 1) * (cardW + gap)) / 2 + col * (cardW + gap);
+            const y = top - 92 - cardH / 2 - row * (cardH + gap);
+            const [tc, bc] = tierColors[Math.max(0, Math.min(4, it.tier))];
+            const card = this.refGradCard(panel, 'BagItem' + i, x, y, cardW, cardH, tc, bc, 12);
+            const bd = this.mk('B badge', card, -cardW / 2 + 30, cardH / 2 - 20, 56, 32);
+            this.rect(bd, '#1A2230', 220, 16); this.lab(bd, it.badge, 15, '#F5C542');
+            this.spr(this.mk('BIcon', card, 0, 4, cardW * 0.7, cardW * 0.7), it.key, cardW * 0.7, cardW * 0.7);
+            const ct = this.mk('BCount', card, cardW / 2 - 32, -cardH / 2 + 20, 52, 30);
+            this.rect(ct, '#1A2230', 220, 15); this.lab(ct, q(it.count), 15, '#FFFFFF');
+            card.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
+                e.propagationStopped = true;
+                it.use(); this.updateRes(); this.log(`使用 ${it.name}`); this.openBagView();
+            }, this);
+        });
+
+        const footY = -ph / 2 + 46;
+        UiKit.mkButton(panel, 'ServerBag', -96, footY, 180, 50, '服务端背包', () => {
+            if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
+            ExtModule.sync(); ExtUIRouter.open({ name: 'ItemBag' });
+        }, '#3B6F9C');
+        UiKit.mkButton(panel, 'Forge', 96, footY, 180, 50, '铁匠铺', () => {
+            if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
+            ExtModule.sync(); ExtUIRouter.open({ name: 'Forge' });
+        }, '#7A563C');
+    }
+
+    /** 英雄列表页（参考图2）：4 列武将卡 + 兵种/等级/星级/碎片进度 + 底部英雄招募 */
+    openCommanderList() {
+        this.closeModule();
+        const panel = this.openModalPanel('CommanderList', 720, 1260);
+        const pw = panel.getComponent(UITransform).width;
+        const ph = panel.getComponent(UITransform).height;
+        this.rect(panel, '#EAD9B5', 255, 18);
+        const top = this.refPageHeader(panel, '英雄列表', '实力 ▼', () => this.log('排序：按实力'));
+
+        type Hero = { name: string; portrait: string; lv: number; star: number; type: string; shard: number; need: number; unlocked: boolean; idx: number };
+        const heroes: Hero[] = this.generals.map((g, i) => ({
+            name: g.name, portrait: g.portrait, lv: Math.max(1, g.lv * 7 + 6), star: g.star,
+            type: g.type, shard: this.heroShards[g.id] || 0, need: 20, unlocked: g.unlocked, idx: i,
+        }));
+        const extraNames = ['赵云','关羽','张飞','吕布','貂蝉','诸葛亮','曹操','孙尚香','黄忠','马超','姜维','小乔'];
+        extraNames.forEach((nm, i) => heroes.push({
+            name: nm, portrait: this.generals[i % this.generals.length].portrait,
+            lv: 1, star: 0, type: this.generals[i % this.generals.length].type,
+            shard: 0, need: 20, unlocked: false, idx: -1,
+        }));
+
+        const cols = 4, gap = 12, cardW = (pw - 32 - gap * (cols - 1)) / cols, cardH = cardW * 1.28;
+        heroes.forEach((h, i) => {
+            const col = i % cols, row = Math.floor(i / cols);
+            const x = -((cols - 1) * (cardW + gap)) / 2 + col * (cardW + gap);
+            const y = top - 20 - cardH / 2 - row * (cardH + gap);
+            const card = this.mk('HeroCard' + i, panel, x, y, cardW, cardH);
+            const cg = card.addComponent(Graphics);
+            cg.fillColor = new Color().fromHEX(h.unlocked ? (h.star >= 3 ? '#8E5FC0' : '#4F8FD0') : '#8A7358');
+            cg.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, 10); cg.fill();
+            const hc = new Color().fromHEX('#FFFFFF'); hc.a = 100;
+            cg.strokeColor = hc; cg.lineWidth = 2;
+            cg.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, 10); cg.stroke();
+            // 立绘
+            const art = this.mk('HArt', card, 0, 6, cardW - 8, cardH - 44);
+            this.spr(art, h.portrait, cardW - 8, cardH - 44);
+            if (!h.unlocked) {
+                const veil = this.mk('HVeil', card, 0, 6, cardW - 8, cardH - 44);
+                this.rect(veil, '#141820', 165, 10);
+            }
+            // 左上兵种图标
+            const tp = this.mk('HType', card, -cardW / 2 + 18, cardH / 2 - 18, 30, 30);
+            this.rect(tp, '#1A2230', 230, 15); this.lab(tp, h.type.slice(0, 1), 15, '#F5C542');
+            // 左上等级
+            this.lab(this.mk('HLv', card, -cardW / 2 + 40, cardH / 2 - 18, 80, 28), h.lv + '级', 15, '#FFF3DC');
+            // 底部星级
+            const stars = h.star > 0 ? '★'.repeat(Math.min(5, h.star)) : '☆☆☆☆☆';
+            this.lab(this.mk('HStar', card, 0, -cardH / 2 + 16, cardW, 24), stars, 15, '#F5C542');
+            // 碎片进度条 + need
+            const barW = cardW - 20;
+            const pb = this.mk('HProg', card, 0, -cardH / 2 - 4, barW, 8);
+            const pg = pb.addComponent(Graphics);
+            pg.fillColor = new Color().fromHEX('#1A2230'); pg.roundRect(-barW / 2, -4, barW, 8, 4); pg.fill();
+            const ratio = Math.max(0, Math.min(1, h.shard / h.need));
+            if (ratio > 0) { pg.fillColor = new Color().fromHEX('#5FD06A'); pg.roundRect(-barW / 2, -4, barW * ratio, 8, 4); pg.fill(); }
+            this.lab(this.mk('HFrag', card, cardW / 2 - 26, -cardH / 2 + 22, 48, 20), `${h.shard}/${h.need}`, 12, '#FFF3DC');
+            // 红点（可招募/有新）
+            if (!h.unlocked) { const d = this.mk('HDot', card, cardW / 2 - 12, cardH / 2 - 12, 14, 14); this.rect(d, '#E2413A', 255, 7); }
+            card.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
+                e.propagationStopped = true;
+                if (h.unlocked && h.idx >= 0) this.openCommanderSelect(h.idx);
+                else { this.closeModule(); this.openGacha(); }
+            }, this);
+        });
+
+        const footY = -ph / 2 + 50;
+        UiKit.mkButton(panel, 'Recruit', -92, footY, 182, 60, '英雄招募', () => { this.closeModule(); this.openGacha(); }, '#2BA6C4');
+        UiKit.mkButton(panel, 'ShopGo', 92, footY, 182, 60, '前往商店', () => this.openShopView(), '#7A563C');
+    }
+
+    /** 商店页（参考图3）：倒计时横幅 + 3 列折扣商品 + 底部分类标签 */
+    openShopView() {
+        this.closeModule();
+        const panel = this.openModalPanel('ShopView', 720, 1260);
+        const pw = panel.getComponent(UITransform).width;
+        const ph = panel.getComponent(UITransform).height;
+        this.rect(panel, '#E8D6B2', 255, 18);
+        const top = this.refPageHeader(panel, '商店', '💎 ' + this.fmt(this.res.gem), () => this.log('充值：钻石'));
+
+        // 倒计时横幅
+        const banner = this.mk('Refresh', panel, 0, top - 40, pw - 32, 54);
+        this.rect(banner, '#C99A5E', 255, 12);
+        this.lab(banner, '下次刷新：⏱ 1天 09:49:42', 19, '#FFF3DC');
+
+        const cats = ['统帅商店','争霸赛商店','神剑商店','钻石商店'];
+        const cur = (this as any)._shopTab || '统帅商店';
+        type Good = { key: string; badge: string; disc: number; status: string; price: number; name: string; gain: () => void };
+        const goods: Good[] = [
+            { key:'map_res_food', badge:'1万', disc:60, status:'剩余：200', price:2, name:'食物', gain:()=>{ this.res.food += 10000; } },
+            { key:'map_res_wood', badge:'1万', disc:60, status:'剩余：200', price:2, name:'木材', gain:()=>{ this.res.wood += 10000; } },
+            { key:'map_res_stone', badge:'1万', disc:60, status:'统帅2级解锁', price:2, name:'石料', gain:()=>{ this.res.stone += 10000; } },
+            { key:'map_res_gold', badge:'1万', disc:67, status:'统帅2级解锁', price:2, name:'金币', gain:()=>{ this.res.gold += 10000; } },
+            { key:'mat_iron', badge:'10', disc:50, status:'统帅3级解锁', price:2, name:'铁锭', gain:()=>{ this.materials.iron += 10; } },
+            { key:'iso_castle_v2_alpha', badge:'1', disc:50, status:'统帅3级解锁', price:2, name:'宝箱', gain:()=>{ this.res.gem += 200; } },
+            { key:'book', badge:'1', disc:50, status:'统帅4级解锁', price:2, name:'经验书', gain:()=>{ this.heroShards.iron = (this.heroShards.iron||0)+10; } },
+            { key:'spd_build', badge:'5分钟', disc:40, status:'统帅5级解锁', price:2, name:'加速', gain:()=>{ this.speedups += 1; } },
+            { key:'mat_crystal', badge:'1', disc:50, status:'统帅5级解锁', price:2, name:'晶簇', gain:()=>{ this.materials.crystal += 5; } },
+            { key:'equip_helmet', badge:'1', disc:50, status:'统帅6级解锁', price:2, name:'装备', gain:()=>{ this.materials.iron += 5; } },
+            { key:'map_res_food', badge:'5000', disc:40, status:'剩余：88', price:2, name:'食物', gain:()=>{ this.res.food += 5000; } },
+            { key:'map_flag', badge:'1', disc:50, status:'剩余：36', price:2, name:'旗帜', gain:()=>{ this.log('联盟旗帜'); } },
+        ];
+
+        const cols = 3, gap = 14, cardW = (pw - 32 - gap * (cols - 1)) / cols, cardH = cardW * 1.18;
+        goods.forEach((gd, i) => {
+            const col = i % cols, row = Math.floor(i / cols);
+            const x = -((cols - 1) * (cardW + gap)) / 2 + col * (cardW + gap);
+            const y = top - 84 - cardH / 2 - row * (cardH + gap);
+            const card = this.refGradCard(panel, 'Good' + i, x, y, cardW, cardH, '#FBF1D8', '#EAD3A6', 12);
+            // 折扣角标
+            const disc = this.mk('Disc', card, -cardW / 2 + 34, cardH / 2 - 20, 60, 40);
+            const dg = disc.addComponent(Graphics);
+            dg.fillColor = new Color().fromHEX('#D64538'); dg.circle(0, 0, 24); dg.fill();
+            this.lab(disc, gd.disc + '%', 14, '#FFFFFF');
+            // 图标 + 数量角标
+            this.spr(this.mk('GIcon', card, 0, 12, cardW * 0.58, cardW * 0.58), gd.key, cardW * 0.58, cardW * 0.58);
+            const qb = this.mk('GQty', card, cardW / 2 - 30, cardH / 2 - 40, 52, 30);
+            this.rect(qb, '#1A2230', 230, 15); this.lab(qb, gd.badge, 14, '#FFFFFF');
+            // 状态
+            this.lab(this.mk('GStatus', card, 0, -cardH / 2 + 40, cardW - 8, 24), gd.status, 15, '#6B4A32');
+            // 价格
+            const price = this.mk('GPrice', card, 0, -cardH / 2 + 12, cardW - 8, 32);
+            this.rect(price, '#B08A62', 235, 14);
+            this.lab(price, '💎 ' + gd.price, 18, '#FFFFFF');
+            card.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
+                e.propagationStopped = true;
+                if (this.res.gem < gd.price) { this.log('钻石不足'); return; }
+                this.res.gem -= gd.price; gd.gain(); this.updateRes();
+                this.log(`购买 ${gd.name} 成功`); this.openShopView();
+            }, this);
+        });
+
+        // 底部分类标签
+        const tabY = -ph / 2 + 40, tabW = (pw - 28) / cats.length;
+        cats.forEach((c, i) => {
+            const x = -((cats.length - 1) * tabW) / 2 + i * tabW;
+            const on = cur === c;
+            const tb = this.mk('ShopCat' + i, panel, x, tabY, tabW - 6, 56);
+            this.rect(tb, on ? '#C9905A' : '#B08A62', 255, 12);
+            this.lab(tb, c, 18, on ? '#FFFFFF' : '#F6EAD0');
+            this.btn(tb, () => {
+                (this as any)._shopTab = c;
+                this.log(`切换到 ${c}${c === cur ? '' : '（商品数据演示）'}`);
+                this.openShopView();
+            });
+        });
     }
 
     // 底部主菜单信息面板（统帅/出征/赛季，本地演示）
