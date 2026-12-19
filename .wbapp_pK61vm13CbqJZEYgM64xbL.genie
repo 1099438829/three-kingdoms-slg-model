@@ -1,0 +1,5 @@
+appId: wbapp_pK61vm13CbqJZEYgM64xbL
+name: 三国短剧素材
+localDir: /Users/elex-mb182/Code/docker/baota/wwwroot/three-kingdoms-slg-model/drama-cdn
+appType: web
+entryHtml: index.html
