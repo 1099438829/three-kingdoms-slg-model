@@ -414,7 +414,7 @@ export default class RokMain extends Component {
         const size = this.viewSize();
         this.worldRoot = this.mk('World', this.node, 0, 0, size.width, size.height);
         this.mapView = this.mk('MapView', this.worldRoot, 0, 0, WORLD_W, WORLD_H);
-        // 草地底色 + 地形装饰：只去掉"云朵/气泡"圆斑蒙层，保留河流/沙地/山地地形
+        // 草地底色 + 地形装饰：保留河流/沙地，去掉云朵圆斑与灰色三角漂浮物
         const bg = this.mk('Bg', this.mapView, WORLD_W/2, WORLD_H/2, WORLD_W, WORLD_H);
         this.rect(bg, '#7DB85A');
         const deco = this.mk('Deco', this.mapView, 0, 0, WORLD_W, WORLD_H);
@@ -426,14 +426,6 @@ export default class RokMain extends Component {
         // 沙地区
         g.fillColor = new Color(212, 184, 140, 230);
         g.circle(20000, 5000, 3300); g.fill();
-        // 山地（灰三角）
-        let seed = 7;
-        const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-        for (let i = 0; i < 14; i++) {
-            const x = 1500+rnd()*5000, y = 19000+rnd()*4000;
-            g.fillColor = new Color(138, 143, 152);
-            g.moveTo(x-400, y); g.lineTo(x, y+600+rnd()*400); g.lineTo(x+400, y); g.close(); g.fill();
-        }
         // 玩家主城（世界中的城）
         const myCity = this.mk('MyCity', this.mapView, this.cityPos.x, this.cityPos.y, 2000, 2000);
         this.spr(myCity, 'iso_hall', 2000, 2000);
