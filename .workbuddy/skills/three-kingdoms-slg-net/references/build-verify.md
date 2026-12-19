@@ -46,12 +46,28 @@ env -u ELECTRON_RUN_AS_NODE CocosCreator --no-sandbox --disable-gpu \
 
 - 退出码 36 属正常；该环境 CLI 构建常卡在 `Failed to open URL`，不要反复重试。
 - 加 `--debug` 会触发 Node 废弃选项报错；纯 `--build` 有时 exit 0 但不产出。
+- **CLI 传参坑（2026-12-19 实测）**：`--build` 无值报 `n.args.build.split is not a function`；带值 `--build "platform=android;debug=true"` 则卡在 `构建参数 options.packages.android.packageName("") 校验失败`——命令行 / profiles/v2/packages/builder.json / settings/v2/packages/builder.json 三种方式都读不到 `packages.android.packageName`。**结论：此环境 Cocos CLI 无法完成构建，不要反复尝试，直接用兜底方案。**
 
-### 兜底方案（CLI 构建不可用时）
+### 兜底方案（CLI 构建不可用时，推荐）
 
-1. 直接改 `build/android/data/assets/main/index.js`（构建产物是源码级可读 JS，与 TS 结构一一对应），同步本次 TS 逻辑。
-2. `node --check build/android/data/assets/main/index.js` 校验语法。
-3. 打包 APK（见下）。
+改动较大（新增方法/顶层函数/字段）时，手工逐行改产物易错，用脚本化同步：
+
+1. 用 Cocos 内置 tsc 编译目标 TS：
+   ```bash
+   TSC=/Applications/CocosCreator.app/Contents/Resources/app.asar.unpacked/node_modules/typescript/bin/tsc
+   node $TSC assets/scripts/ext/RokMain.ts --target ES2019 --module ESNext \
+     --experimentalDecorators --skipLibCheck --moduleResolution node \
+     --outDir /tmp/rokjs --noEmitOnError false   # 有类型错误也会产出 JS
+   # 产物：/tmp/rokjs/ext/RokMain.js（ESM，方法体可读）
+   ```
+2. 写 Python 脚本按「方法名 + 大括号配对（注意跳过字符串内括号）」从编译产物提取方法体，替换 `build/android/data/assets/main/index.js` 中同名方法；不存在则插入锚点方法前。产物里 `exports('default', ...)` 包装内的方法与 tsc 产物方法体一致，可直接替换。
+3. **补符号**：新增的 cc 组件（如 `Mask`）和工具函数（如 `safeBounds`、`lerpHex`）需在产物对应 `System.register` 模块内补齐：
+   - 模块顶部 `var cclegacy, ...;` 追加符号名；
+   - cc setter 加 `Mask = module.Mask;`（注意定位到正确模块的 setter，不要替换全局第一个匹配）；
+   - 依赖模块 setter 加 `safeBounds = module.safeBounds;`（UiKit.ts 模块 exports 含 safeBounds）；
+   - 顶层函数（如 lerpHex）插到该模块 `resAmount` 函数之后。
+4. `node --check build/android/data/assets/main/index.js` 校验语法；`grep -c "新代码标记"` 确认真同步进去。
+5. 打包 APK（见下）。**Gradle 缓存坑**：改完 `build/android/data/...` 后必须先删 `build/android/proj/build/dim-awaken-ext-verify/intermediates/assets`，否则 `assembleDebug` 判定 UP-TO-DATE 用旧资源，APK 内不含新代码。打包后用 `unzip -p <apk> assets/assets/main/index.js | grep 新代码` 验证。
 
 ## 4. 打包 APK
 
@@ -70,11 +86,13 @@ JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew assembleDebug --no-daemon
 ```bash
 adb devices                          # vivo 设备序列号形如 10AD710LC2001AS（分辨率 1080x2400）
 adb install -r -d <apk>              # 包名 com.sanguozhi.dimawaken
-adb shell am start -n com.sanguozhi.dimawaken/org.cocos2dx.javascript.AppActivity
+adb shell am start -n com.sanguozhi.dimawaken/com.cocos.game.AppActivity
 adb exec-out screencap -p > /tmp/shot.png
 ```
 
+- **启动 Activity 是 `com.cocos.game.AppActivity`**（不是 `org.cocos2dx.javascript.AppActivity`，后者报 Activity does not exist）。可用 `adb shell cmd package resolve-activity --brief com.sanguozhi.dimawaken` 确认。
 - 启动流程有开场短剧与引导，自动化点击需先跳过引导；大幅 swipe 容易误触「剧情/出征」入口，验证地图用屏幕中央小幅滑动。
+- **vivo 系统弹窗干扰**：真机上另一 app `com.muziys.sanguozhi`（"三国志：群雄逐鹿"）会反复弹应用商店「超级守护提示」拦截页（`PackageInterceptActivity`），抢占前台阻断自动化点击。这不是本项目问题；多次 `input keyevent 4` 可临时退回游戏，但会再弹，自动化测试不稳定时以「APK 内代码 grep + logcat 无错误 + 游戏能启动」为准。
 - 真机连本机服务：在游戏内注入 `window.__SERVER_URL__ = 'ws://<本机局域网IP>:8004'`（或改 `GameConfig.serverUrl` 后重新打包）。
 - 若 `adb devices` 为空：`adb kill-server && adb start-server`，仍为空则等待设备重连。
 
