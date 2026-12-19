@@ -129,3 +129,9 @@ adb install -r -d <apk>                 # 屏幕亮时通常一次 Success
 - **3D 相机渲染在 HUD 之上**：Rok3D 新建的 3D 相机与场景 2D 相机 `priority` 同为 0 且后创建，按顺序排在 2D 相机之后 → 3D 树/草坪盖住顶栏和面板。修法：3D 相机 `priority=-1` + `clearFlags=SOLID_COLOR` + `clearColor=草地绿`；2D 相机 `clearFlags=DEPTH_ONLY`；地图底块 Bg 改透明。这样渲染顺序=3D 清屏→3D 模型→2D 地图/角色→HUD/面板。
 - **真机 visibleSize 不是 1280 高**：`exactFitScreen` 下 1080x2400 设备可见设计尺寸约 720x1600（缩放 1.5），布局一律用 `this.viewSize()` / `UiKit.top/bottom`，不要写死 1280。
 - **协议自检脚本**：`check_protocols.sh` 现在同时扫 slgserver/loginserver/chatserver 三个 controller 目录，并识别 `broadcastUnion(unionId, rid, "name", data)` 这种联盟广播推送。
+
+### 禁止改动相机清屏/优先级（绿屏事故，2026-12-19）
+- 曾把 3D 相机设为 `priority=-1` + `clearFlags=SOLID_COLOR` + `clearColor=草地绿`，2D 相机设 `DEPTH_ONLY`、地图 Bg 透明，试图让 3D 在 HUD 之下 → 真机**整屏变绿**（用户录屏反馈）。
+- 结论：此项目 Cocos 3.8.5 的多相机 clearFlags/priority 组合在真机上不可靠，**保持默认配置**（3D 相机 priority=0 + DEPTH_ONLY；2D 相机 visibility=UI_2D、默认 SOLID_COLOR 清屏；地图 Bg 不透明）。
+- 3D 模型盖住 HUD 的问题，用"不生成会漂浮的 3D 装饰"（删掉 build3D 里随机散布的 tree/bamboo/grass/npc）解决，而不是改相机层级。
+- 回滚已同步的方法时用只替换目标方法的脚本，不要重复跑会插入新方法的全量同步脚本（会重复插入）。
