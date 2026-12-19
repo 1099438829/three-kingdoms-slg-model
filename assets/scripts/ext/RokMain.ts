@@ -27,7 +27,7 @@ const L = 33554432; // UI_2D
 const WORLD_W = 24000, WORLD_H = 24000;
 // 顶部吸顶资源栏占位高度（屏幕像素）：地图 view 整体下移这么多，给头像/木材等让位
 const MAP_TOP = 0;      // 地图上移到最顶，铺满全屏（顶栏透明浮在地图上）
-const TOP_STRIP_H = 88; // 最顶部黑条高度（放价格排行榜/价格设置按钮）
+const TOP_STRIP_H = 70; // 最顶部灰条高度（放英雄榜/设置图标），原 88 降低 1/5
 
 interface MapObj { id: string; kind: string; node: Node; x: number; y: number; level: number; amount: number; data?: any; }
 interface March { id: number; unit: Node; line: Graphics; from: Vec2; to: Vec2; t: number; dur: number; target: MapObj | null; action: string; returning: boolean; troops: number; gathered: number; loadCap: number; gatherRate: number; gathering: boolean; prog: Node | null; cart: Node | null; server?: boolean; serverArmyId?: number; }
@@ -83,10 +83,10 @@ export default class RokMain extends Component {
     troopType = '步兵';
     troopTypes = ['步兵', '弓兵', '骑兵', '攻城车'];
     generals = [
-        { id: 'iron', name: '铁卫·罗恩', type: '步兵', star: 3, skill: '重甲壁垒：防御+8%', power: 2500, on: true, hex: '#4A6FA5', lv: 1 },
-        { id: 'archer', name: '神射·艾琳', type: '弓兵', star: 2, skill: '疾风之矢：攻击+6%', power: 1800, on: false, hex: '#5A8A3C', lv: 1 },
-        { id: 'cav', name: '疾风·凯尔', type: '骑兵', star: 2, skill: '铁蹄冲锋：移速+10%', power: 1900, on: false, hex: '#C47A2A', lv: 1 },
-        { id: 'sage', name: '谋士·塞拉', type: '谋士', star: 3, skill: '战术预判：采集+8%', power: 2200, on: false, hex: '#7B5AA6', lv: 1 },
+        { id: 'iron', name: '铁卫·罗恩', type: '步兵', star: 3, skill: '重甲壁垒：防御+8%', power: 2500, on: true, hex: '#4A6FA5', lv: 1, portrait: 'commander_iron', unlocked: true, attack: 82, defense: 96, troops: 3000 },
+        { id: 'archer', name: '神射·艾琳', type: '弓兵', star: 2, skill: '疾风之矢：攻击+6%', power: 1800, on: false, hex: '#5A8A3C', lv: 1, portrait: 'commander_archer', unlocked: false, attack: 94, defense: 62, troops: 2600 },
+        { id: 'cav', name: '疾风·凯尔', type: '骑兵', star: 2, skill: '铁蹄冲锋：移速+10%', power: 1900, on: false, hex: '#C47A2A', lv: 1, portrait: 'commander_cav', unlocked: false, attack: 90, defense: 70, troops: 2800 },
+        { id: 'sage', name: '谋士·塞拉', type: '谋士', star: 3, skill: '战术预判：采集+8%', power: 2200, on: false, hex: '#7B5AA6', lv: 1, portrait: 'commander_sage', unlocked: false, attack: 76, defense: 84, troops: 2400 },
     ];
     activeGeneralId = 'iron';
     materials = { iron: 0, leather: 0, oak: 0, crystal: 0 };
@@ -309,8 +309,15 @@ export default class RokMain extends Component {
     loadSprites(): Promise<void> {
         const names = ['iso_hall','iso_farm','iso_lumber','iso_quarry','iso_barracks','iso_gold','iso_forge','iso_academy','iso_alliance',
             'map_barbarian','map_pass','map_sanctuary','map_flag','map_res_food','map_res_wood','map_res_stone','map_res_gold','lord_avatar',
-            'btn_build','btn_switch','btn_bag','btn_activity','btn_alliance','btn_task','iso_castle_v2_alpha'];
-        const extras: [string, string][] = [['tile_grass', 'map/tile_grass']];
+            'btn_build','btn_switch','btn_bag','btn_activity','btn_alliance','btn_task','iso_castle_v2_alpha',
+            'icon_trophy','icon_gear'];
+        const extras: [string, string][] = [
+            ['tile_grass', 'map/tile_grass'],
+            ['commander_iron', 'portraits/commander_iron'],
+            ['commander_archer', 'portraits/commander_archer'],
+            ['commander_cav', 'portraits/commander_cav'],
+            ['commander_sage', 'portraits/commander_sage'],
+        ];
         return Promise.all([
             ...names.map(n => new Promise<void>(res => {
                 resources.load('rok/' + n + '/spriteFrame', SpriteFrame, (e, sf) => {
@@ -1489,16 +1496,18 @@ export default class RokMain extends Component {
         this.topShade = this.mk('TopStrip', this.hudRoot, 0, 0, vs.width, TOP_STRIP_H);
         const stripW = this.topShade.getComponent(UITransform).width;
         const mkStripIcon = (x: number, icon: 'trophy' | 'gear' | string, label: string, cb: Function) => {
-            const b = this.mk('StripBtn', this.topShade, x, 2, 64, 64);
-            this.rect(b, UITheme.color.slot, 200, 14);
-            const ring = this.mk('Ring', b, 0, 0, 50, 50);
+            const b = this.mk('StripBtn', this.topShade, x, 8, 48, 48);
+            this.rect(b, UITheme.color.slot, 180, 12);
+            const ring = this.mk('Ring', b, 0, 0, 42, 42);
             const rg2 = ring.addComponent(Graphics);
-            rg2.strokeColor = new Color().fromHEX(UITheme.color.gold); rg2.lineWidth = 2; rg2.strokeColor.a = 160;
-            rg2.circle(0, 0, 23); rg2.stroke();
-            const ico = this.mk('Ico', b, 0, 0, 40, 40);
-            if (icon === 'trophy' || icon === 'gear') this.drawGlyph(ico, icon);
-            else this.spr(ico, icon, 40, 40);
-            this.lab(this.mk('Lb', this.topShade, x, -34, 90, 18), label, 11, UITheme.color.gold);
+            rg2.strokeColor = new Color().fromHEX(UITheme.color.gold); rg2.lineWidth = 1.5; rg2.strokeColor.a = 150;
+            rg2.circle(0, 0, 20); rg2.stroke();
+            const ico = this.mk('Ico', b, 0, 0, 34, 34);
+            // 顶部图标改用 AI 生成的精致图标
+            if (icon === 'trophy') this.spr(ico, 'icon_trophy', 34, 34);
+            else if (icon === 'gear') this.spr(ico, 'icon_gear', 34, 34);
+            else this.spr(ico, icon, 34, 34);
+            this.lab(this.mk('Lb', this.topShade, x, -24, 90, 16), label, 10, UITheme.color.gold);
             this.btn(b, cb);
         };
         mkStripIcon(-stripW / 2 + 52, 'trophy', '英雄榜', () => this.openHeroRank());
@@ -1609,7 +1618,7 @@ export default class RokMain extends Component {
         // 图标 key 均来自已加载的 spriteCache，无需额外资源
         const menuDefs: [string, string, Function][] = [
             ['iso_hall',      '主城', () => { this.closeModule(); if (!this.inCity) this.toggleCity(); }],
-            ['lord_avatar',   '统帅', () => this.openMainTab('统帅')],
+            ['lord_avatar',   '统帅', () => this.openCommanderSelect()],
             ['map_barbarian', '出征', () => this.openMainTab('出征')],
             ['btn_alliance',  '联盟', () => this.openModule('alliance')],
             ['btn_activity',  '赛季', () => this.openMainTab('赛季')],
@@ -2356,7 +2365,7 @@ export default class RokMain extends Component {
             this.lab(this.mk('GN' + i, card, -30, 10, 200, 24), g.name, 14, '#FFFFFF');
             this.lab(this.mk('GS' + i, card, -30, -14, 200, 20), `碎片 ${this.heroShards[g.id] || 0} · Lv${g.lv}`, 12, '#9FC3D6');
         });
-        this.moduleAction('Hero', -215, '武将编成（统帅）', () => this.openMainTab('统帅'));
+        this.moduleAction('Hero', -215, '统帅选择（立绘/属性）', () => this.openCommanderSelect());
     }
     doGacha(times: number) {
         const cost = times === 10 ? 1800 : 200;
@@ -2379,10 +2388,15 @@ export default class RokMain extends Component {
         // 保底：每10抽必出武将
         if (Math.random() < 0.12 || this.gachaPity >= 9) {
             this.gachaPity = 0;
-            const g = this.generals[Math.floor(Math.random() * this.generals.length)];
+            // 优先抽未解锁统帅（按人物进度逐步获得），全解锁后随机给碎片
+            const locked = this.generals.filter(x => !x.unlocked);
+            const g = locked.length ? locked[Math.floor(Math.random() * locked.length)]
+                : this.generals[Math.floor(Math.random() * this.generals.length)];
+            const isNew = !g.unlocked;
+            if (isNew) g.unlocked = true;
             this.heroShards[g.id] = (this.heroShards[g.id] || 0) + 10;
             this.power += 120; this.updatePower();
-            return { text: `武将 ${g.name} ★${g.star}（碎片+10）`, hero: true, rarity: '金' };
+            return { text: isNew ? `★新统帅 ${g.name} 已解锁！（碎片+10）` : `武将 ${g.name} ★${g.star}（碎片+10）`, hero: true, rarity: '金' };
         } else {
             this.gachaPity++;
             const r2 = Math.random();
@@ -2772,42 +2786,69 @@ export default class RokMain extends Component {
     }
     openMainTask() {
         this.closeModule();
-        const panel = this.openModalPanel('MainTask', 570, 660);
+        const panel = this.openModalPanel('MainTask', 600, 720);
         const ch = this.mainChapters[this.mainChapter - 1];
-        const title = ch ? `主线 · ${ch.name}` : '主线 · 已全部完成';
-        this.lab(this.mk('Title', panel, -70, 275, 380, 42), title, 24, '#F5C542');
-        this.lab(this.mk('Ch', panel, 200, 275, 120, 32), `第${this.mainChapter}章`, 15, '#8FB0B8');
-        const close = this.mk('Close', panel, 245, 275, 50, 45);
-        this.rect(close, '#684744', 255, 8); this.lab(close, '×', 28);
-        this.btn(close, () => this.closeModule());
+        const contentTop = this.panelHeader(panel, ch ? `主线 · ${ch.name}` : '主线 · 已全部完成',
+            ch ? `第 ${this.mainChapter} 章 · 完成章节目标领取奖励` : '全部章节已完成');
+        const pw = panel.getComponent(UITransform).width;
+        const rowW = pw - 56;
+        const left = -rowW / 2;
         if (!ch) {
-            this.lab(this.mk('Done', panel, 0, 60, 500, 60), '全部章节完成，主线圆满！', 22, '#5CD97A');
-            this.moduleAction('Back', -200, '返回', () => this.closeModule());
+            this.lab(this.mk('Done', panel, 0, 60, 500, 60), '全部章节完成，主线圆满！', 22, UITheme.color.green);
+            UiKit.mkButton(panel, 'Back', 0, -220, rowW, 50, '返回', () => this.closeModule(), UITheme.color.slot);
             return;
         }
-        // 当前章节步骤列表
-        this.lab(this.mk('StepH', panel, 0, 225, 510, 30), '— 章节目标 —', 15, '#8FB0B8');
+        // 章节总进度条（统一风格）
+        const total = ch.steps.length;
+        const pct = Math.min(1, this.mainStep / Math.max(1, total));
+        const progBg = this.mk('ChProg', panel, 0, contentTop - 34, rowW, 20);
+        this.rect(progBg, UITheme.color.panelDeep, 220, 10);
+        const pg = progBg.addComponent(Graphics);
+        pg.fillColor = new Color().fromHEX(UITheme.color.gold);
+        pg.roundRect(-(rowW - 8) / 2, -7, (rowW - 8) * Math.max(0.02, pct), 14, 7); pg.fill();
+        this.textNode(progBg, 'PT', 0, 0, rowW - 16, 18, `章节进度 ${this.mainStep}/${total}`, 11, UITheme.color.text, Label.HorizontalAlign.CENTER);
+
+        UiKit.sectionTitle(panel, '章节目标', left + 8, contentTop - 74, rowW - 16);
         ch.steps.forEach((s, i) => {
             const cur = i === this.mainStep;
             const cnt = this.mainCounts[s.type] || 0;
             const done = i < this.mainStep;
             const prog = done ? s.need : cnt;
-            const y = 175 - i * 64;
-            const row = this.mk('MS' + i, panel, 0, y, 480, 54);
-            this.rect(row, done ? '#2E5A3C' : cur ? '#2E6FD8' : '#22344A', 245, 10);
-            const icon = this.mk('MI' + i, row, -200, 0, 34, 34);
-            this.rect(icon, done ? '#5CD97A' : '#3A4658', 255, 8);
+            const y = contentTop - 132 - i * 76;
+            const row = this.mk('MS' + i, panel, 0, y, rowW, 68);
+            this.rect(row, done ? UITheme.color.panelAlt : cur ? UITheme.color.slotActive : UITheme.color.panelDeep,
+                done ? 210 : cur ? 238 : 200, 12);
+            // 状态徽标
+            const icon = this.mk('MI' + i, row, left + 34, 0, 40, 40);
+            const ig = icon.addComponent(Graphics);
+            const ic = done ? UITheme.color.green : cur ? UITheme.color.gold : UITheme.color.disabled;
+            ig.fillColor = new Color().fromHEX(ic); ig.circle(0, 0, 20); ig.fill();
             this.lab(icon, done ? '✓' : String(i + 1), 18, done ? '#1A2230' : '#FFFFFF');
-            this.lab(this.mk('ML' + i, row, -60, 8, 340, 26), s.label, 15, done ? '#8FB0B8' : '#FFFFFF');
-            this.lab(this.mk('MP' + i, row, -60, -18, 340, 20), `进度 ${Math.min(prog, s.need)}/${s.need}`, 12, '#9FC3D6');
+            // 目标名 + 进度
+            this.textNode(row, 'ML' + i, left + 68, 14, rowW - 160, 26, s.label, 16,
+                done ? UITheme.color.sub : UITheme.color.text);
+            this.textNode(row, 'MP' + i, left + 68, -12, rowW - 160, 22,
+                `进度 ${Math.min(prog, s.need)}/${s.need}`, 12, UITheme.color.dim);
+            // 行内进度条
+            const barW = 120;
+            const bar = this.mk('MB' + i, row, rowW / 2 - barW / 2 - 16, 0, barW, 10);
+            this.rect(bar, UITheme.color.panelDeep, 220, 5);
+            const bg2 = bar.addComponent(Graphics);
+            bg2.fillColor = new Color().fromHEX(done ? UITheme.color.green : UITheme.color.gold);
+            bg2.roundRect(-barW / 2, -4, (barW - 4) * Math.min(1, prog / Math.max(1, s.need)), 8, 4); bg2.fill();
         });
-        // 章节奖励
-        this.lab(this.mk('Reward', panel, 0, -60, 510, 30),
-            `章节奖励：宝石+${ch.reward.gem} · 积分+${ch.reward.points} · 战力+${ch.reward.power}`, 15, '#F5C542');
-        this.moduleAction('Go', -130, '前往目标（世界地图）', () => {
+        // 章节奖励（统一金色胶囊）
+        const rewardY = contentTop - 132 - total * 76 - 14;
+        const reward = this.mk('Reward', panel, 0, rewardY, rowW, 46);
+        this.rect(reward, UITheme.color.panelAlt, 200, 12);
+        this.textNode(reward, 'RL', 0, 0, rowW - 20, 24,
+            `章节奖励  宝石+${ch.reward.gem} · 积分+${ch.reward.points} · 战力+${ch.reward.power}`,
+            14, UITheme.color.gold, Label.HorizontalAlign.CENTER);
+        const footY = -panel.getComponent(UITransform).height / 2 + 52;
+        UiKit.mkButton(panel, 'Go', 0, footY, rowW, 50, '前往目标（世界地图）', () => {
             this.closeModule(); if (this.inCity) this.toggleCity();
             this.log('前往主线目标区域。');
-        });
+        }, UITheme.color.slotActive);
     }
 
     // 兵种/武将战力加成（万国觉醒风格）
@@ -2822,6 +2863,99 @@ export default class RokMain extends Component {
                  defense: (g.type === '步兵' ? 8 : 0) + this.forgeLevel * 2,
                  gather: g.type === '谋士' ? 8 : 0,
                  speed: g.type === '骑兵' ? 10 : 0 };
+    }
+
+    // ================= 统帅选择（独立立绘 + 属性 + 抽卡获得） =================
+    commanderSelIndex = 0;
+    /** 统帅选择页：左右切换统帅，展示独立立绘/战力/属性，未解锁的可抽卡获得 */
+    openCommanderSelect(startIndex = 0) {
+        this.closeModule();
+        this.commanderSelIndex = Math.max(0, Math.min(this.generals.length - 1, startIndex));
+        const panel = this.openModalPanel('CommanderSelect', 720, 1240);
+        const contentTop = this.panelHeader(panel, '统帅选择', '独立造型 · 战力属性 · 抽卡解锁');
+        const pw = panel.getComponent(UITransform).width;
+        const ph = panel.getComponent(UITransform).height;
+        const rowW = pw - 56;
+
+        const render = () => {
+            // 清掉旧内容节点（保留 panelHeader 生成的标题区）
+            const old = panel.getChildByName('CSContent');
+            if (old) old.destroy();
+            const root = this.mk('CSContent', panel, 0, 0, pw, ph);
+            const g = this.generals[this.commanderSelIndex];
+
+            // 立绘大图区（独立造型）
+            const artY = contentTop - 300;
+            const art = this.mk('CSArt', root, 0, artY, rowW, 400);
+            const ag = art.addComponent(Graphics);
+            ag.fillColor = new Color().fromHEX(g.hex); ag.fillColor.a = 60;
+            ag.roundRect(-rowW / 2, -200, rowW, 400, 16); ag.fill();
+            const portrait = this.mk('CSPortrait', art, 0, 0, 300, 400);
+            this.spr(portrait, g.portrait, 300, 400);
+            // 未解锁：立绘置灰遮罩
+            if (!g.unlocked) {
+                const veil = this.mk('CSVeil', art, 0, 0, rowW, 400);
+                this.rect(veil, UITheme.color.mask, 200, 16);
+                const lock = this.lab(veil, '🔒 未招募', 28, UITheme.color.gold);
+                lock.horizontalAlign = Label.HorizontalAlign.CENTER;
+            }
+            // 左右切换按钮
+            const prev = this.mk('CSPrev', root, -rowW / 2 + 30, artY, 52, 52);
+            this.rect(prev, UITheme.color.slot, 220, 26); this.lab(prev, '‹', 30, UITheme.color.text);
+            this.btn(prev, () => { this.commanderSelIndex = (this.commanderSelIndex - 1 + this.generals.length) % this.generals.length; render(); });
+            const next = this.mk('CSNext', root, rowW / 2 - 30, artY, 52, 52);
+            this.rect(next, UITheme.color.slot, 220, 26); this.lab(next, '›', 30, UITheme.color.text);
+            this.btn(next, () => { this.commanderSelIndex = (this.commanderSelIndex + 1) % this.generals.length; render(); });
+
+            // 名字 / 星级 / 兵种
+            const nameY = artY - 230;
+            this.textNode(root, 'CSName', 0, nameY, rowW - 20, 38,
+                `${g.name}  Lv.${g.lv}`, 26, g.unlocked ? UITheme.color.gold : UITheme.color.dim, Label.HorizontalAlign.CENTER);
+            this.textNode(root, 'CSStar', 0, nameY - 34, rowW - 20, 26,
+                `${'★'.repeat(Math.min(5, g.star))}  ${g.type}  ·  ${g.skill}`, 14, UITheme.color.sub, Label.HorizontalAlign.CENTER);
+
+            // 属性面板（战力/攻击/防御/带兵）
+            const statY = nameY - 110;
+            const stats: [string, string, string][] = [
+                ['战力', this.fmt(g.power + g.lv * 150), UITheme.color.gold],
+                ['攻击', '' + (g.attack + g.star * 2), UITheme.color.danger],
+                ['防御', '' + (g.defense + g.lv * 2), UITheme.color.cyan],
+                ['带兵', this.fmt(g.troops + g.lv * 100), UITheme.color.green],
+            ];
+            const statBg = this.mk('CSStats', root, 0, statY, rowW, 96);
+            this.rect(statBg, UITheme.color.panelAlt, 220, 14);
+            const cw = rowW / stats.length;
+            stats.forEach(([lab, val, hex], i) => {
+                const cx = -rowW / 2 + cw * (i + 0.5);
+                this.textNode(statBg, 'SL' + i, cx, 18, cw - 8, 22, lab, 12, UITheme.color.dim, Label.HorizontalAlign.CENTER);
+                this.textNode(statBg, 'SV' + i, cx, -14, cw - 8, 28, val, 19, hex, Label.HorizontalAlign.CENTER);
+            });
+
+            // 碎片进度
+            const shardY = statY - 74;
+            this.textNode(root, 'CSShard', 0, shardY, rowW - 20, 24,
+                `碎片 ${this.heroShards[g.id] || 0}/100  ·  集齐可升星`, 13, UITheme.color.sub, Label.HorizontalAlign.CENTER);
+
+            // 底部操作：上阵 / 抽卡获得 / 详情
+            const footY = -ph / 2 + 60;
+            const gap = 10, bw = (rowW - gap * 2) / 3;
+            if (g.unlocked) {
+                UiKit.mkButton(root, 'CSOn', -rowW / 2 + bw / 2, footY, bw, 52,
+                    g.on ? '已上阵' : '上阵', () => {
+                        this.generals.forEach(x => x.on = false);
+                        g.on = true; this.activeGeneralId = g.id;
+                        this.log(`${g.name} 已上阵`); this.saveGame(); render();
+                    }, g.on ? UITheme.color.green : UITheme.color.slotActive);
+            } else {
+                UiKit.mkButton(root, 'CSUnlock', -rowW / 2 + bw / 2, footY, bw, 52,
+                    '抽卡获得', () => { this.closeModule(); this.openGacha(); }, UITheme.color.slotActive);
+            }
+            UiKit.mkButton(root, 'CSDetail', -rowW / 2 + bw * 1.5 + gap, footY, bw, 52,
+                '详情强化', () => { this.closeModule(); this.openHeroDetail(g.id); }, UITheme.color.slot);
+            UiKit.mkButton(root, 'CSBack', -rowW / 2 + bw * 2.5 + gap * 2, footY, bw, 52,
+                '返回', () => this.closeModule(), UITheme.color.slot);
+        };
+        render();
     }
 
     // 底部主菜单信息面板（统帅/出征/赛季，本地演示）
@@ -3132,7 +3266,7 @@ export default class RokMain extends Component {
             const data = {
                 version: 1, savedAt: now,
                 res: { ...this.res }, power: this.power, troops: this.troops, vip: this.vip, points: this.points,
-                generals: this.generals.map(g => ({ id: g.id, lv: g.lv, star: g.star, on: g.on })),
+                generals: this.generals.map(g => ({ id: g.id, lv: g.lv, star: g.star, on: g.on, unlocked: g.unlocked })),
                 heroShards: { ...this.heroShards }, materials: { ...this.materials }, speedups: this.speedups, forgeLevel: this.forgeLevel,
                 research: { ...this.research }, signDay: this.signDay, signDate: this.signDate,
                 hospital: this.hospital, hospitalCap: this.hospitalCap,
@@ -3162,7 +3296,7 @@ export default class RokMain extends Component {
             this.power = num(s.power, this.power); this.troops = num(s.troops, this.troops); this.vip = num(s.vip, this.vip); this.points = num(s.points, this.points);
             (s.generals || []).forEach((x: any) => {
                 const g = this.generals.find(v => v.id === x.id);
-                if (g) { g.lv = num(x.lv, g.lv); g.star = num(x.star, g.star); g.on = !!x.on; }
+                if (g) { g.lv = num(x.lv, g.lv); g.star = num(x.star, g.star); g.on = !!x.on; g.unlocked = x.unlocked !== undefined ? !!x.unlocked : g.unlocked; }
             });
             this.activeGeneralId = this.generals.find(g => g.on)?.id || null;
             this.heroShards = s.heroShards || {}; this.materials = { ...this.materials, ...(s.materials || {}) }; this.speedups = num(s.speedups, 0); this.forgeLevel = num(s.forgeLevel, 0);
