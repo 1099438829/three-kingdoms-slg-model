@@ -60,6 +60,15 @@ function resAmount(resType: string, level: number): number {
     return Math.round(base * Math.pow(2, level - 1));
 }
 
+/** 两个 #RRGGBB 颜色线性插值，t=0 取 a，t=1 取 b（用于战报卡片渐变） */
+function lerpHex(a: string, b: string, t: number): string {
+    const pa = parseInt(a.replace('#', ''), 16), pb = parseInt(b.replace('#', ''), 16);
+    const ar = (pa >> 16) & 255, ag = (pa >> 8) & 255, ab = pa & 255;
+    const br = (pb >> 16) & 255, bg = (pb >> 8) & 255, bb = pb & 255;
+    const r = Math.round(ar + (br - ar) * t), g = Math.round(ag + (bg - ag) * t), bl = Math.round(ab + (bb - ab) * t);
+    return '#' + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
+}
+
 @ccclass('RokMain')
 export default class RokMain extends Component {
     // 资源（对应ROK五条：食物/木材/石料/金币/宝石 + 积分）
@@ -99,6 +108,8 @@ export default class RokMain extends Component {
     lastBattle: BattleReport | null = null;
     _pendingBattle: BattleReport | null = null;
     _reportQueued = false;
+    /** 战前对峙「点击任意处跳过」后放行真实出征，避免重复弹窗 */
+    _standoffConfirmed = false;
     mainChapter = 1;         // 主线章节
     mainStep = 0;            // 主线步骤
     mainTaskClaimed: Record<string, boolean> = {};
@@ -796,6 +807,13 @@ export default class RokMain extends Component {
 
     // ================= 行军 =================
     sendMarch(target: MapObj, action: string) {
+        // 战前对峙预览：战斗类出征先弹出 VS 对比，点击任意处后才真正出征（采集不拦截）
+        if ((action === 'attack' || action === 'rally') && !this._standoffConfirmed) {
+            if (target.data?.captured) { this.log('目标已在我方控制下，无需重复出征。'); return; }
+            this.showPreBattleStandoff(target, action);
+            return;
+        }
+        this._standoffConfirmed = false;
         if (this.serverArmyId > 0) {
             if (action === 'gather') { this.log('服务端队伍暂不支持本地采集目标，请选择城池或据点。'); return; }
             if (this.marches.some(m => m.server && m.serverArmyId === this.serverArmyId)) { this.log('该队伍正在行军。'); return; }
@@ -2537,11 +2555,47 @@ export default class RokMain extends Component {
         };
     }
 
-    /** 战前对峙风格战报：全屏渐变底 + 双阵营卡片 + VS + 攻防兵力对比条，点击任意处关闭 */
+    /** 战前对峙预览：点击目标「攻击/攻城」先弹出，点击任意处跳过后才真正出征 */
+    showPreBattleStandoff(target: MapObj, action: string): void {
+        const gb = this.generalBonus();
+        const gen = this.generals.find(g => g.on);
+        const enemyName = target.data?.name || (target.kind === 'enemy' ? '敌方领主城' : '黄巾营地');
+        const selfTroops = Math.max(1, Math.min(this.troops, 2000));
+        const enemyTroops = target.kind === 'enemy' ? Math.max(0, target.amount) : Math.max(0, Math.round(target.level * 800 / 10));
+        const asOne = (n: number) => Math.round(n * 10) / 10;
+        const ctr = this.counterBonus(target.kind === 'enemy' ? 'city' : 'barb');
+        const b: BattleReport = {
+            title: action === 'attack' ? '即将出征' : '即将集结',
+            win: true,
+            lines: [`目标：${enemyName} Lv${target.level}`, `我方出征 ${selfTroops} 兵力`],
+            subtitle: `${enemyName} Lv${target.level}`,
+            selfName: gen ? gen.name : this.troopType + '部队',
+            selfTroops,
+            selfAttack: asOne(10 + gb.attack * 0.4 + this.troopBonus() * 0.05),
+            selfDefense: asOne(8 + gb.defense * 0.4),
+            enemyName, enemyTroops, enemyLevel: target.level,
+            enemyAttack: asOne(8 + target.level * 1.8),
+            enemyDefense: asOne(6 + target.level * 1.6),
+            tag: ctr > 0 ? `${this.troopType}克制目标 · 伤害 +${Math.round(ctr * 100)}%` : '势力均敌 · 无克制加成',
+        };
+        // 用同一套 VS 界面渲染；点击任意处 = 跳过预览并出征
+        this.renderStandoff(b, {
+            title: '战 前 对 峙',
+            hint: '即将开战 · 点击任意处跳过',
+            onClick: () => { this._standoffConfirmed = true; this.sendMarch(target, action); },
+        });
+    }
+
+    /** 战报结算（战后）：复用 VS 对比界面 */
     showBattleReport() {
         if (!this.lastBattle) return;
         const b = this.lastBattle;
         this.lastBattle = null;
+        this.renderStandoff(b, { title: '战 报 结 算', hint: '战报详情 · 点击任意处关闭', onClick: null });
+    }
+
+    /** 通用 VS 对比渲染：全屏渐变底 + 双阵营卡片 + VS + 攻防兵力对比条 */
+    private renderStandoff(b: BattleReport, opts: { title: string; hint: string; onClick: (() => void) | null }) {
         this.closeModule();
         const vs = this.viewSize();
         const safe = safeBounds();
@@ -2554,7 +2608,7 @@ export default class RokMain extends Component {
         bgg.fillColor = col('#0D151D'); bgg.rect(-vs.width / 2, -vs.height / 2, vs.width, vs.height); bgg.fill();
         bgg.fillColor = col('#17324B', 155); bgg.circle(-vs.width * 0.34, vs.height * 0.26, vs.width * 0.62); bgg.fill();
         bgg.fillColor = col('#4A2026', 140); bgg.circle(vs.width * 0.40, -vs.height * 0.16, vs.width * 0.58); bgg.fill();
-        UiKit.button(bg, () => this.closeModule());
+        UiKit.button(bg, () => { this.closeModule(); if (opts.onClick) opts.onClick(); });
 
         // 720×1280 基准内容，按安全区等比缩放；平板/折叠屏最多放大到 1.35
         const root = UiKit.node('BRContent', layer, 0, 0, 720, 1280);
@@ -2562,7 +2616,7 @@ export default class RokMain extends Component {
         root.setScale(sc, sc);
 
         // 顶部标题 / 副标题
-        const title = this.lab(this.mk('BRTitle', root, 0, 350, 640, 46), '战 报 结 算', 25, UITheme.color.text);
+        const title = this.lab(this.mk('BRTitle', root, 0, 350, 640, 46), opts.title, 25, UITheme.color.text);
         title.horizontalAlign = Label.HorizontalAlign.CENTER;
         const sub = this.lab(this.mk('BRSub', root, 0, 316, 640, 32),
             `${b.title}${b.subtitle ? ' · ' + b.subtitle : ''}`, 16, b.win ? '#8FD3A0' : '#E88A8A');
@@ -2604,7 +2658,7 @@ export default class RokMain extends Component {
         const detail = b.lines.slice(0, 3).join('  |  ');
         const dl = this.lab(this.mk('BRDetail', root, 0, -430, 660, 44), detail, 13, '#AEBCC4');
         dl.horizontalAlign = Label.HorizontalAlign.CENTER;
-        const hint = this.lab(this.mk('BRHint', root, 0, -585, 640, 34), '战报详情 · 点击任意处关闭', 14, '#7E8C94');
+        const hint = this.lab(this.mk('BRHint', root, 0, -585, 640, 34), opts.hint, 14, '#7E8C94');
         hint.horizontalAlign = Label.HorizontalAlign.CENTER;
     }
 
@@ -2612,11 +2666,20 @@ export default class RokMain extends Component {
     private buildBattleCard(root: Node, x: number, y: number, self: boolean, b: BattleReport,
                             col: (hex: string, a?: number) => Color, vs: { width: number; height: number }): void {
         const w = 300, h = 310;
-        const main = self ? '#3AA6FF' : '#E85C5C';
+        const main = self ? '#4FA8FF' : '#F26B6B';
         const card = this.mk(self ? 'BRSelf' : 'BREnemy', root, x, y, w, h);
         const g = card.addComponent(Graphics);
-        g.fillColor = col(self ? '#12324C' : '#3A171A', 235); g.roundRect(-w / 2, -h / 2, w, h, 22); g.fill();
-        g.lineWidth = 2.5; g.strokeColor = col(main, 215); g.roundRect(-w / 2, -h / 2, w, h, 22); g.stroke();
+        // 竖向双色渐变（上浅下深），贴近参考图卡片质感
+        const top = self ? '#1E4E78' : '#6A2626', bottom = self ? '#0F2940' : '#2E1214';
+        const bands = 16, bandH = h / bands;
+        for (let i = 0; i < bands; i++) {
+            const t = i / (bands - 1);
+            const hex = lerpHex(top, bottom, t);
+            g.fillColor = col(hex, 238);
+            g.roundRect(-w / 2 + 1, -h / 2 + i * bandH + 1, w - 2, bandH + 1, i === 0 ? 22 : i === bands - 1 ? 22 : 2);
+            g.fill();
+        }
+        g.lineWidth = 2.5; g.strokeColor = col(main, 220); g.roundRect(-w / 2, -h / 2, w, h, 22); g.stroke();
 
         const badge = this.mk('Badge', card, 0, h / 2 - 28, 120, 40);
         const bg = badge.addComponent(Graphics);
