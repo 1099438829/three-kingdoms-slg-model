@@ -123,3 +123,9 @@ adb install -r -d <apk>                 # 屏幕亮时通常一次 Success
 4. `bash .workbuddy/skills/three-kingdoms-slg-net/scripts/check_client_ts.sh` → 改动文件无错误
 5. `git status` 确认没有把 `.wbapp_*.genie` 等临时文件加入提交（`.workbuddy/skills/` 需要提交）
 6. `git commit` + `git push origin main`
+
+### 主界面布局/层级三坑（2026-12-19 实测）
+- **UiKit.rect 不随 setContentSize 重绘**：`UiKit.rect(n, ...)` 按调用当时的 `UITransform` 尺寸画 Graphics。之后 `layoutHud()` 里 `setContentSize` 放大 `topBg/menuBg` 不会重画 → 顶部/底部仍按旧高度绘制，节点贴边后留下缝隙。修法：每次改尺寸后重新调 `UiKit.rect(...)`，并让背景条向上/下多铺 8px 越过物理边。
+- **3D 相机渲染在 HUD 之上**：Rok3D 新建的 3D 相机与场景 2D 相机 `priority` 同为 0 且后创建，按顺序排在 2D 相机之后 → 3D 树/草坪盖住顶栏和面板。修法：3D 相机 `priority=-1` + `clearFlags=SOLID_COLOR` + `clearColor=草地绿`；2D 相机 `clearFlags=DEPTH_ONLY`；地图底块 Bg 改透明。这样渲染顺序=3D 清屏→3D 模型→2D 地图/角色→HUD/面板。
+- **真机 visibleSize 不是 1280 高**：`exactFitScreen` 下 1080x2400 设备可见设计尺寸约 720x1600（缩放 1.5），布局一律用 `this.viewSize()` / `UiKit.top/bottom`，不要写死 1280。
+- **协议自检脚本**：`check_protocols.sh` 现在同时扫 slgserver/loginserver/chatserver 三个 controller 目录，并识别 `broadcastUnion(unionId, rid, "name", data)` 这种联盟广播推送。

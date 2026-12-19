@@ -22,9 +22,23 @@ import (
 	"go.uber.org/zap"
 	"slgserver/db"
 	"slgserver/log"
+	"slgserver/net"
 	"slgserver/server/slgserver/model"
 	"slgserver/server/slgserver/proto"
 )
+
+// broadcastUnion 向联盟在线成员推送扩展事件（无联盟时仅推给触发者）
+func broadcastUnion(unionId int, rid int, msgName string, data interface{}) {
+	if unionId > 0 {
+		if u, ok := UnionMgr.Get(unionId); ok && u != nil && len(u.MemberArray) > 0 {
+			for _, member := range u.MemberArray {
+				net.ConnMgr.PushByRoleId(member, msgName, data)
+			}
+			return
+		}
+	}
+	net.ConnMgr.PushByRoleId(rid, msgName, data)
+}
 
 // ---------- 静态定义（与客户端配置对齐） ----------
 
@@ -187,6 +201,7 @@ var (
 	ExtErrTechNotFound     = errors.New("科技不存在")
 	ExtErrTechMaxLevel     = errors.New("科技已满级")
 	ExtErrParamInvalid     = errors.New("参数错误")
+	ExtErrFlagNotFound     = errors.New("旗帜不存在")
 )
 
 // ---------- 管理器 ----------
@@ -985,11 +1000,79 @@ func extUnionColor(unionId int) string {
 	return palette[unionId%len(palette)]
 }
 
-// ClearRegion 清除区域迷雾（供后续战斗/探索玩法调用）
-func (this *extMgr) ClearRegion(regionId string) bool {
+// DestroyFlag 摧毁联盟旗帜（服务端权威）：R4 及以上可拆除，移除后广播 ext.union.flagDestroyed
+func (this *extMgr) DestroyFlag(rid int, flagId string) error {
+	unionId := unionIdOf(rid)
+	if unionId <= 0 {
+		return ExtErrNoUnion
+	}
+	if flagId == "" {
+		return ExtErrParamInvalid
+	}
+	if !unionRoleAtLeast(unionRoleOf(rid, unionId), extUnionRoleR4) {
+		return ExtErrNoPermission
+	}
 	this.mutex.Lock()
 	defer this.mutex.Unlock()
+	list := this.flags[unionId]
+	for i, f := range list {
+		if f.FlagId != flagId {
+			continue
+		}
+		this.flags[unionId] = append(list[:i], list[i+1:]...)
+		if _, err := db.MasterDB.Table(f).ID(f.Id).Delete(f); err != nil {
+			log.DefaultLog.Warn("ext union flag delete error", zap.Error(err))
+		}
+		broadcastUnion(unionId, rid, "ext.union.flagDestroyed", map[string]string{"flagId": flagId})
+		return nil
+	}
+	return ExtErrFlagNotFound
+}
+
+// CaptureNode 占领关卡/圣地（服务端权威）：写入归属并广播 ext.map.owner
+func (this *extMgr) CaptureNode(rid int, kind, nodeId string, holdSec int) error {
+	unionId := unionIdOf(rid)
+	if unionId <= 0 {
+		return ExtErrNoUnion
+	}
+	if kind == "" || nodeId == "" {
+		return ExtErrParamInvalid
+	}
+	if holdSec <= 0 {
+		holdSec = 3600
+	}
+	this.mutex.Lock()
+	defer this.mutex.Unlock()
+	key := kind + "_" + nodeId
+	holdEnd := time.Now().Unix() + int64(holdSec)
+	o := this.owners[key]
+	if o == nil {
+		o = &model.ExtMapOwner{Kind: kind, NodeId: nodeId, UnionId: unionId, HoldEndAt: holdEnd}
+		if _, err := db.MasterDB.Table(o).InsertOne(o); err != nil {
+			log.DefaultLog.Warn("ext map owner insert error", zap.Error(err))
+		}
+		this.owners[key] = o
+	} else {
+		o.UnionId = unionId
+		o.HoldEndAt = holdEnd
+		if _, err := db.MasterDB.Table(o).ID(o.Id).Cols("union_id", "hold_end_at").Update(o); err != nil {
+			log.DefaultLog.Warn("ext map owner update error", zap.Error(err))
+		}
+	}
+	broadcastUnion(unionId, rid, "ext.map.owner", &proto.ExtNodeOwner{
+		Kind: kind, Id: nodeId, UnionId: unionId, UnionColor: extUnionColor(unionId), HoldEndAt: holdEnd,
+	})
+	return nil
+}
+
+// ClearRegion 清除区域迷雾（供后续战斗/探索玩法调用），并广播 ext.map.regionClear
+func (this *extMgr) ClearRegion(rid int, regionId string) bool {
+	if regionId == "" {
+		return false
+	}
+	this.mutex.Lock()
 	if this.cleared[regionId] {
+		this.mutex.Unlock()
 		return false
 	}
 	this.cleared[regionId] = true
@@ -997,6 +1080,8 @@ func (this *extMgr) ClearRegion(regionId string) bool {
 	if _, err := db.MasterDB.Table(row).InsertOne(row); err != nil {
 		log.DefaultLog.Warn("ext map cleared insert error", zap.Error(err))
 	}
+	this.mutex.Unlock()
+	broadcastUnion(unionIdOf(rid), rid, "ext.map.regionClear", map[string]string{"regionId": regionId})
 	return true
 }
 

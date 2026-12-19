@@ -29,6 +29,7 @@ add_pat = re.compile(r'(\w+)\.AddRouter\(\s*"([^"]+)"')
 controller_dirs = [
     os.path.join(server_dir, 'server', 'slgserver', 'controller'),
     os.path.join(server_dir, 'server', 'loginserver', 'controller'),
+    os.path.join(server_dir, 'server', 'chatserver', 'controller'),
 ]
 for d in controller_dirs:
     for path in glob.glob(os.path.join(d, '*.go')):
@@ -50,7 +51,7 @@ missing = sorted(n for n in client_sent if n not in server_routes)
 
 # ---------- 3. 推送覆盖 ----------
 server_pushes = set()
-push_pat = re.compile(r'PushByRoleId\(\s*[^,]+,\s*"([^"]+)"')
+push_pat = re.compile(r'(?:PushByRoleId\(\s*[^,]+,\s*|broadcastUnion\(\s*[^,]+,\s*[^,]+,\s*)"([^"]+)"')
 pushname_pat = re.compile(r'PushMsgName\(\)\s*string\s*\{\s*return\s*"([^"]+)"')
 for path in glob.glob(os.path.join(server_dir, '**', '*.go'), recursive=True):
     with open(path, encoding='utf-8') as f:

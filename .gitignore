@@ -26,3 +26,7 @@ node_modules/
 
 # WorkBuddy 内部项目数据（记忆/临时）
 .workbuddy-ai/
+
+# WorkBuddy 工具生成物
+.wbapp_*.genie
+.workbuddy/applications.yaml

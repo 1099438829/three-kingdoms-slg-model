@@ -414,9 +414,9 @@ export default class RokMain extends Component {
         const size = this.viewSize();
         this.worldRoot = this.mk('World', this.node, 0, 0, size.width, size.height);
         this.mapView = this.mk('MapView', this.worldRoot, 0, 0, WORLD_W, WORLD_H);
-        // 草地底色 + 地形装饰：保留河流/沙地，去掉云朵圆斑与灰色三角漂浮物
+        // 草地底色：由 3D 相机清屏色提供（3D 层先渲染、2D 层后叠加），这里不再画不透明底块，避免盖住 3D 模型
         const bg = this.mk('Bg', this.mapView, WORLD_W/2, WORLD_H/2, WORLD_W, WORLD_H);
-        this.rect(bg, '#7DB85A');
+        this.rect(bg, '#7DB85A', 0);
         const deco = this.mk('Deco', this.mapView, 0, 0, WORLD_W, WORLD_H);
         deco.setSiblingIndex(1); // 压在 Bg 之上、所有城堡/资源/旗帜之下，避免盖住建筑
         const g = deco.addComponent(Graphics);
@@ -495,9 +495,14 @@ export default class RokMain extends Component {
         this.rok3d = this.getComponent(Rok3D) || this.addComponent(Rok3D);
         const size = this.viewSize();
         this.rok3d.init(WORLD_W, WORLD_H, size.width, size.height);
-        // 2. 调整现有 2D 相机：去掉 UI_3D 层，避免与 3D 相机重复渲染
+        // 2. 调整现有 2D 相机：只渲染 UI_2D，且不清颜色（颜色由 3D 相机清成草地绿）。
+        //    3D 相机 priority = -1 先渲染，2D 地图与 HUD 后渲染 → 3D 模型永远在 HUD 之下，不会盖住顶栏/面板。
         const cam2d = this.node.parent ? this.node.parent.getComponentInChildren(Camera) : null;
-        if (cam2d) cam2d.visibility = Layers.Enum.UI_2D;
+        if (cam2d) {
+            cam2d.visibility = Layers.Enum.UI_2D;
+            cam2d.clearFlags = Camera.ClearFlag.DEPTH_ONLY;
+            cam2d.priority = 0;
+        }
         // 3. 在世界地图放置 3D 城堡 / NPC / 植物 / 草坪
         const r3 = this.rok3d;
         // 玩家主城（新城堡素材替换扁平3D占位）
@@ -521,19 +526,10 @@ export default class RokMain extends Component {
                 this.spawnCastleSprite(o.x, o.y, 1600);
             }
         });
-        // 4. 随机散布植物与草坪点缀（低密度，保持性能）
-        let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-        for (let i = 0; i < 60; i++) {
-            const x = 800 + rnd() * (WORLD_W - 1600), y = 800 + rnd() * (WORLD_H - 1600);
-            const k = rnd();
-            if (k < 0.45) r3.placeModel('tree', x, y, 0.7 + rnd() * 0.4);
-            else if (k < 0.7) r3.placeModel('bamboo', x, y, 0.7 + rnd() * 0.3);
-            else if (k < 0.9) r3.placeModel('grass', x, y, 0.8 + rnd() * 0.5);
-            else r3.placeModel('npc', x, y, 0.9, rnd() > 0.5 ? 'blue' : 'red');
-        }
+        // 4. 不再随机散布 3D 植物/草坪/NPC：这些漂浮装饰（绿色圆环/树冠）会盖住地图与顶栏，按要求关闭
         // 5. 同步初始相机
         this.applyCam();
-        this.log('已引入 3D 模型层（城堡/NPC/植物/草坪，polyfork 低模）。');
+        this.log('已引入 3D 模型层（资源点/据点低模）。');
     }
 
     /** 新城堡素材（积分生成的等距城堡），替换扁平 3D 城堡占位 */
@@ -1573,7 +1569,8 @@ export default class RokMain extends Component {
             ['btn_task', '短剧', () => this.openStorylet()],
         ];
         const sideX = UiKit.right(56); // 右侧竖排按钮贴右边缘（已含安全区）
-        const sideTop = UiKit.top(Math.max(TOP_STRIP_H + 120, vs.height * 0.27));
+        // 整体上提：紧贴资源栏下方（原 vs.height * 0.27 会压到屏幕中部）
+        const sideTop = UiKit.top(TOP_STRIP_H + 180);
         const sideBottom = UiKit.bottom(300);
         const sideGap = sideBtns.length > 1
             ? Math.min(96, Math.max(54, (sideTop - sideBottom) / (sideBtns.length - 1)))
@@ -1602,8 +1599,9 @@ export default class RokMain extends Component {
         // 任务队列 + 聊天：合并为底部信息条，各占一行（参考主界面样式）
         const infoW = Math.max(280, botW - 300);
         const infoX = -botW / 2 + 130 + infoW / 2;
-        this.queueNode = this.mk('Queue', botBar, infoX, 76, infoW, 34);
-        this.chatNode = this.mk('Chat', botBar, infoX, 32, infoW, 34);
+        // 任务条在上、两行聊天条在下（参考主界面样式：气泡图标 + 两行世界频道消息）
+        this.queueNode = this.mk('Queue', botBar, infoX, 86, infoW, 34);
+        this.chatNode = this.mk('Chat', botBar, infoX, -12, infoW, 110);
         const mm = this.mk('Minimap', botBar, UiKit.right(82), 50, 130, 130);
         this.rect(mm, UITheme.color.panelDeep, 220, 10);
         this.minimapG = this.mk('MMG', mm, 0, 0, 120, 120).addComponent(Graphics);
@@ -1707,10 +1705,12 @@ export default class RokMain extends Component {
         const size = this.viewSize();
         const safe = safeInsets();
         const MENU_H = 100;
-        // 顶部背景条全宽铺满物理顶部；交互内容整体下移安全区，避开刘海/挖孔
+        // 顶部背景条强吸顶：向上多铺 8px 越过物理顶部，并在改尺寸后重绘 Graphics（否则仍按旧高度绘制，顶部会漏出地图缝隙）
         if (this.topBg && this.topBg.isValid) {
-            this.topBg.setPosition(0, size.height / 2 - (TOP_STRIP_H + safe.top) / 2);
-            this.topBg.getComponent(UITransform).setContentSize(new Size(size.width, TOP_STRIP_H + safe.top));
+            const topH = TOP_STRIP_H + safe.top + 8;
+            this.topBg.setPosition(0, size.height / 2 - topH / 2 + 4);
+            this.topBg.getComponent(UITransform).setContentSize(new Size(size.width, topH));
+            UiKit.rect(this.topBg, UITheme.color.bg, 255, 0);
         }
         if (this.topShade && this.topShade.isValid) {
             this.topShade.setPosition(0, size.height / 2 - safe.top - TOP_STRIP_H / 2);
@@ -1722,10 +1722,12 @@ export default class RokMain extends Component {
         this.worldRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
         this.cityRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
         this.hudRoot?.getComponent(UITransform)?.setContentSize(new Size(size.width, size.height));
-        // 底部背景条全宽铺满物理底部；菜单内容上移手势条安全区
+        // 底部背景条同样向下多铺 8px 越过物理底部，改尺寸后重绘
         if (this.menuBg && this.menuBg.isValid) {
-            this.menuBg.setPosition(0, -size.height / 2 + (MENU_H + safe.bottom) / 2);
-            this.menuBg.getComponent(UITransform).setContentSize(new Size(size.width, MENU_H + safe.bottom));
+            const menuBgH = MENU_H + safe.bottom + 8;
+            this.menuBg.setPosition(0, -size.height / 2 + menuBgH / 2 - 4);
+            this.menuBg.getComponent(UITransform).setContentSize(new Size(size.width, menuBgH));
+            UiKit.rect(this.menuBg, UITheme.color.panelDeep, 238, 0);
         }
         const menuY = -size.height / 2 + safe.bottom + MENU_H / 2;
         this.menuBar.setPosition(0, menuY);
@@ -1758,6 +1760,12 @@ export default class RokMain extends Component {
     visitedCity = false;
     allianceCredits = 0;
     allianceDonations = 0;
+    allianceLv = 3;
+    allianceMembers = 28;
+    allianceTech: Record<string, number> = { gather: 1, attack: 0, build: 0 };
+    allianceNotice = '本周目标：拿下关一，铺旗连通圣所。';
+    seasonStage = 0;
+    seasonClaimed: Record<string, boolean> = {};
     taskClaimed: Record<string, boolean> = {};
     // ===== 新增玩法：竞技场 / 寻宝 / 世界BOSS / 每日试炼 =====
     arenaAttempts = 5; arenaRank = 128; arenaWins = 0; arenaClaimed = false;
@@ -1816,6 +1824,7 @@ export default class RokMain extends Component {
     }
     openModule(kind: 'bag' | 'activity' | 'alliance' | 'task' | 'build') {
         this.closeModule();
+        if (kind === 'alliance') { this.openAlliancePanel(); return; }
         const title = {bag:'背包',activity:'活动',alliance:'联盟',task:'任务',build:'建造'}[kind];
         const panel = this.openModalPanel('ModulePanel', 570, 660);
         this.lab(this.mk('Title', panel, -80, 275, 300, 42), title, 26, '#F5C542');
@@ -1941,29 +1950,6 @@ export default class RokMain extends Component {
                 this.activityClaimed = true; this.res.gem += 100; this.addPoints(200, '活动'); this.updateRes();
                 this.log('活动奖励：宝石 +100，积分 +200'); this.openModule('activity');
             }, this.res.food >= 50000 && !this.activityClaimed);
-        } else if (kind === 'alliance') {
-            this.lab(this.mk('Hint', panel, 0, 195, 510, 110),
-                `联盟：${this.unionName}   旗帜：${this.flags.length}\n个人贡献：${this.allianceCredits}   本局捐献：${this.allianceDonations}/5`, 18);
-            this.moduleAction('Donate', 35, '捐献 1000 金币 · 获得 100 贡献', () => {
-                if (this.res.gold < 1000 || this.allianceDonations >= 5) return;
-                this.res.gold -= 1000; this.allianceDonations++; this.allianceCredits += 100;
-                this.updateRes(); this.log('联盟捐献成功'); this.openModule('alliance');
-            }, this.res.gold >= 1000 && this.allianceDonations < 5);
-            this.moduleAction('Flag', -55, '前往世界地图放置联盟旗帜', () => {
-                this.closeModule(); if (this.inCity) this.toggleCity();
-                this.buildFlagMode = true; this.log('点击地图空地放置联盟旗帜');
-            });
-            // 服务端联盟领土（ext.union.*）：旗帜/要塞/科技/荣誉
-            this.moduleAction('UnionTerritory', -155, '联盟领土（服务端：旗帜 / 要塞 / 科技）', () => {
-                if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
-                if (ServerSession.inRole) ExtUnionCommand.getInstance().proxy.requestTerritory();
-                ExtUIRouter.open({ name: 'UnionTerritory' });
-            }, ExtModule.ready);
-            this.moduleAction('MapExtSync', -255, '同步地图扩展状态（关卡 / 圣地 / 迷雾）', () => {
-                if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
-                ExtMapCommand.getInstance().proxy.requestMapExt();
-                this.log('已请求地图扩展状态同步');
-            }, ExtModule.ready);
         } else if (kind === 'task') {
             // 任务分页：成长 / 每日 / 主线
             const tabs: [string, string][] = [['grow', '成长'], ['daily', '每日'], ['main', '主线']];
@@ -3231,6 +3217,124 @@ export default class RokMain extends Component {
     }
 
     // 底部主菜单信息面板（统帅/出征/赛季，本地演示）
+    // ================= 联盟面板（信息 / 功能 / 科技 / 旗帜 / 服务端领土） =================
+    openAlliancePanel() {
+        this.closeModule();
+        const panel = this.openModalPanel('AlliancePanel', 640, 760);
+        const contentTop = this.panelHeader(panel, '联盟', `${this.unionName} · 联盟等级 Lv.${this.allianceLv} · 成员 ${this.allianceMembers}`);
+        const pw = panel.getComponent(UITransform).width;
+        const rowW = pw - 52;
+        const left = -rowW / 2;
+
+        // 联盟信息卡
+        const card = this.mk('AllianceCard', panel, 0, contentTop - 52, rowW, 96);
+        this.rect(card, UITheme.color.panelAlt, 225, 16);
+        this.textNode(card, 'AN', left + 20, 26, rowW - 40, 28, `${this.unionName}  Lv.${this.allianceLv}`, 18, UITheme.color.gold);
+        this.textNode(card, 'AD', left + 20, -2, rowW - 40, 22, `公告：${this.allianceNotice}`, 11, UITheme.color.dim);
+        const stats: [string, string, string][] = [
+            ['成员', `${this.allianceMembers}/50`, UITheme.color.text],
+            ['旗帜', `${this.flags.length} 面`, UITheme.color.cyan],
+            ['贡献', this.fmt(this.allianceCredits), UITheme.color.gold],
+            ['今日捐献', `${this.allianceDonations}/5`, UITheme.color.green],
+        ];
+        stats.forEach(([k, v, hex], i) => {
+            const cx = left + rowW / 8 + i * rowW / 4;
+            this.textNode(card, 'AK' + i, cx, -28, rowW / 4 - 8, 20, k, 10, UITheme.color.dim, Label.HorizontalAlign.CENTER);
+            this.textNode(card, 'AV' + i, cx, -48, rowW / 4 - 8, 22, v, 14, hex, Label.HorizontalAlign.CENTER);
+        });
+
+        // 联盟功能网格（2 x 3）
+        UiKit.sectionTitle(panel, '联盟功能', left + 8, contentTop - 122, rowW - 16);
+        const canDonate = this.res.gold >= 1000 && this.allianceDonations < 5;
+        const tiles: [string, string, Function, boolean][] = [
+            ['捐献', canDonate ? '1000 金币 → 100 贡献' : '今日已捐满/金币不足', () => {
+                if (this.res.gold < 1000 || this.allianceDonations >= 5) return;
+                this.res.gold -= 1000; this.allianceDonations++; this.allianceCredits += 100;
+                this.updateRes(); this.log('联盟捐献成功，贡献 +100'); this.openAlliancePanel();
+            }, canDonate],
+            ['帮助', '协助盟友加速建造', () => { this.allianceCredits += 10; this.log('已帮助盟友加速，贡献 +10'); this.openAlliancePanel(); }, true],
+            ['成员', `${this.allianceMembers} 位领主在线`, () => {
+                this.log(`联盟成员：${this.allianceMembers} 人（R5 盟主 1 · R4 官员 4 · 成员 ${this.allianceMembers - 5}）`);
+            }, true],
+            ['领土', '旗帜 / 要塞 / 科技', () => {
+                if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
+                if (ServerSession.inRole) ExtUnionCommand.getInstance().proxy.requestTerritory();
+                ExtUIRouter.open({ name: 'UnionTerritory' });
+            }, ExtModule.ready],
+            ['公告', '查看联盟公告', () => { this.log('联盟公告：' + this.allianceNotice); }, true],
+            ['邮件', '给盟友发送邮件', () => { this.log('联盟邮件：已同步到服务端（离线演示）'); }, true],
+        ];
+        const tileW = (rowW - 16) / 3;
+        tiles.forEach(([name, desc, cb, enabled], i) => {
+            const col = i % 3, row = Math.floor(i / 3);
+            const tx = left + 8 + tileW * (col + 0.5);
+            const ty = contentTop - 162 - row * 66;
+            const tile = this.mk('ATile' + i, panel, tx, ty, tileW - 8, 58);
+            this.rect(tile, enabled ? UITheme.color.slot : UITheme.color.panelDeep, 240, 12);
+            this.lab(this.mk('ATN' + i, tile, 0, 10, tileW - 16, 24), name, 15, enabled ? UITheme.color.text : UITheme.color.dim);
+            const dl = this.lab(this.mk('ATD' + i, tile, 0, -13, tileW - 14, 18), desc, 10, UITheme.color.dim);
+            dl.overflow = Label.Overflow.SHRINK;
+            if (enabled) this.btn(tile, cb);
+        });
+
+        // 联盟科技
+        UiKit.sectionTitle(panel, '联盟科技', left + 8, contentTop - 262, rowW - 16);
+        const techDefs: [string, string, string][] = [
+            ['gather', '采集加速', '全体成员采集速度 +4%/级'],
+            ['attack', '部队攻击', '全体成员部队攻击 +3%/级'],
+            ['build', '建造加速', '全体成员建造速度 +3%/级'],
+        ];
+        techDefs.forEach(([key, name, effect], i) => {
+            const lv = this.allianceTech[key] || 0;
+            const y = contentTop - 300 - i * 46;
+            const row = this.mk('ATech' + i, panel, 0, y, rowW, 40);
+            this.rect(row, UITheme.color.panelAlt, 210, 10);
+            this.textNode(row, 'TN' + i, left + 14, 0, rowW * 0.34, 24, `${name}  Lv.${lv}`, 14, UITheme.color.text);
+            this.textNode(row, 'TE' + i, left + rowW * 0.38, 0, rowW * 0.34, 22, effect, 11, UITheme.color.sub);
+            const cost = 100 * (lv + 1);
+            const can = this.allianceCredits >= cost && lv < 5;
+            const up = this.mk('TU' + i, row, rowW / 2 - 58, 0, 92, 30);
+            this.rect(up, can ? UITheme.color.slotActive : UITheme.color.disabled, 240, 8);
+            this.lab(up, lv >= 5 ? '满级' : `${cost} 贡献`, 11, can ? '#FFFFFF' : UITheme.color.dim);
+            if (can) this.btn(up, () => {
+                this.allianceCredits -= cost;
+                this.allianceTech[key] = lv + 1;
+                this.log(`联盟科技「${name}」升至 Lv.${lv + 1}`);
+                this.openAlliancePanel();
+            });
+        });
+
+        // 联盟旗帜
+        UiKit.sectionTitle(panel, '联盟旗帜', left + 8, contentTop - 448, rowW - 16);
+        const flagRow = this.mk('AFlagRow', panel, 0, contentTop - 488, rowW, 44);
+        this.rect(flagRow, UITheme.color.panelAlt, 210, 10);
+        const flagText = this.flags.length
+            ? `已建 ${this.flags.length} 面旗帜 · 领土圈覆盖主城周边`
+            : '尚未建造旗帜，前往世界地图放置第一面旗帜';
+        this.textNode(flagRow, 'AFT', left + 14, 0, rowW - 170, 22, flagText, 12, UITheme.color.text);
+        const place = this.mk('AFB', flagRow, rowW / 2 - 70, 0, 116, 32);
+        this.rect(place, UITheme.color.slotActive, 240, 8);
+        this.lab(place, '放置旗帜', 12, '#FFFFFF');
+        this.btn(place, () => {
+            this.closeModule(); if (this.inCity) this.toggleCity();
+            this.buildFlagMode = true; this.log('点击地图空地放置联盟旗帜');
+        });
+
+        // 底部操作
+        const footY = -panel.getComponent(UITransform).height / 2 + 52;
+        const gap = 10, footW = (rowW - gap) / 2;
+        UiKit.mkButton(panel, 'AllianceTerritory', left + footW / 2, footY, footW, 50, '联盟领土（服务端）', () => {
+            if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
+            if (ServerSession.inRole) ExtUnionCommand.getInstance().proxy.requestTerritory();
+            ExtUIRouter.open({ name: 'UnionTerritory' });
+        }, UITheme.color.slotActive);
+        UiKit.mkButton(panel, 'AllianceMapSync', left + footW * 1.5 + gap, footY, footW, 50, '同步地图扩展状态', () => {
+            if (!ExtModule.ready) { this.log('扩展配置尚未就绪'); return; }
+            ExtMapCommand.getInstance().proxy.requestMapExt();
+            this.log('已请求地图扩展状态同步');
+        }, UITheme.color.slot);
+    }
+
     openMainTab(kind: string) {
         this.closeModule();
         const panel = this.openModalPanel('MainTab_' + kind, 640, 760);
@@ -3298,43 +3402,93 @@ export default class RokMain extends Component {
             UiKit.mkButton(panel, 'Story', left + footW * 2.5 + gap * 2, footY, footW, 48, '剧情回放', () => this.openStorylet(), UITheme.color.slot);
         } else if (kind === '出征') {
             const active = this.marches;
-            const sum = this.mk('Summary', panel, 0, contentTop - 40, rowW, 72);
+            // 概要卡：兵力 / 兵种 / 加成 / 队列
+            const sum = this.mk('Summary', panel, 0, contentTop - 40, rowW, 76);
             this.rect(sum, UITheme.color.panelAlt, 220, 14);
-            this.textNode(sum, 'L1', left + 16, 14, rowW - 32, 22,
-                this.serverArmyId > 0 ? '当前：服务端权威出征' : '当前：离线演示出征', 12,
-                this.serverArmyId > 0 ? UITheme.color.green : UITheme.color.dim);
-            this.textNode(sum, 'L2', left + 16, -12, rowW - 32, 24,
-                `兵力 ${this.troops}/${this.troopCap()} · ${this.troopType} · 兵种加成 +${this.troopBonus()}%`, 14, UITheme.color.text);
+            const cols: [string, string, string][] = [
+                ['可用兵力', `${this.troops}/${this.troopCap()}`, UITheme.color.green],
+                ['当前兵种', this.troopType, UITheme.color.gold],
+                ['兵种加成', `+${this.troopBonus()}%`, UITheme.color.cyan],
+                ['行军队列', `${active.length}/5`, UITheme.color.text],
+            ];
+            const colW = rowW / cols.length;
+            cols.forEach(([label, value, hex], i) => {
+                const cx = left + colW * (i + 0.5);
+                this.textNode(sum, 'SL' + i, cx, 16, colW - 10, 22, label, 11, UITheme.color.dim, Label.HorizontalAlign.CENTER);
+                this.textNode(sum, 'SV' + i, cx, -12, colW - 10, 26, value, 16, hex, Label.HorizontalAlign.CENTER);
+            });
 
-            UiKit.sectionTitle(panel, '出征兵种', left + 8, contentTop - 106, rowW - 16);
+            // 出征兵种（四选一，含简要定位）
+            UiKit.sectionTitle(panel, '出征兵种', left + 8, contentTop - 108, rowW - 16);
+            const troopInfo: Record<string, string> = {
+                '步兵': '高防前排', '弓兵': '均衡输出', '骑兵': '高速突袭', '攻城车': '高攻高载',
+            };
             const chipW = (rowW - 18) / this.troopTypes.length;
             this.troopTypes.forEach((t, i) => {
                 const bx = left + 9 + chipW * (i + 0.5);
-                const b = this.mk('TB' + i, panel, bx, contentTop - 152, chipW - 8, 54);
-                this.rect(b, this.troopType === t ? UITheme.color.slotActive : UITheme.color.slot, 240, 12);
-                this.lab(b, t, 15, this.troopType === t ? '#FFFFFF' : UITheme.color.sub);
+                const on = this.troopType === t;
+                const b = this.mk('TB' + i, panel, bx, contentTop - 152, chipW - 8, 62);
+                this.rect(b, on ? UITheme.color.slotActive : UITheme.color.slot, 240, 12);
+                this.lab(this.mk('TBN' + i, b, 0, 11, chipW - 12, 24), t, 15, on ? '#FFFFFF' : UITheme.color.sub);
+                this.lab(this.mk('TBD' + i, b, 0, -13, chipW - 12, 18), troopInfo[t] || '', 10, on ? '#E6F2FF' : UITheme.color.dim);
                 this.btn(b, () => { this.troopType = t; this.log('出征兵种：' + t); this.openMainTab('出征'); });
             });
 
-            UiKit.sectionTitle(panel, '行军队列', left + 8, contentTop - 214, rowW - 16);
+            // 快捷出征：自动挑选最近的资源点 / 野蛮人 / 敌城
+            UiKit.sectionTitle(panel, '快捷出征', left + 8, contentTop - 212, rowW - 16);
+            const nearest = (pred: (o: MapObj) => boolean): { o: MapObj; d: number } => {
+                let best: MapObj = null, bd = Infinity;
+                this.objs.forEach(o => {
+                    if (!pred(o)) return;
+                    const d = Math.hypot(o.x - this.cityPos.x, o.y - this.cityPos.y);
+                    if (d < bd) { bd = d; best = o; }
+                });
+                return { o: best, d: bd };
+            };
+            const quick: [string, MapObj, number, string, string][] = [];
+            const q1 = nearest(o => o.kind === 'res' && o.data && o.data.resType === 'food');
+            if (q1.o) quick.push(['采集 · 粮田', q1.o, q1.d, 'gather', UITheme.color.green]);
+            const q2 = nearest(o => o.kind === 'barb');
+            if (q2.o) quick.push(['讨伐 · 野蛮人', q2.o, q2.d, 'attack', '#E2413A']);
+            const q3 = nearest(o => o.kind === 'enemy');
+            if (q3.o) quick.push(['攻城 · 敌方主城', q3.o, q3.d, 'attack', UITheme.color.gold]);
+            const launch = (o: MapObj, action: string) => {
+                this.closeModule();
+                if (this.inCity) this.toggleCity();
+                this.sendMarch(o, action);
+            };
+            quick.forEach(([name, o, d, action, hex], i) => {
+                const y = contentTop - 252 - i * 46;
+                const row = this.mk('QR' + i, panel, 0, y, rowW, 40);
+                this.rect(row, UITheme.color.panelDeep, 200, 10);
+                this.textNode(row, 'QN' + i, left + 14, 0, rowW * 0.42, 22, `${name}  Lv.${o.level}`, 13, UITheme.color.text);
+                this.textNode(row, 'QC' + i, left + rowW * 0.44, 0, rowW * 0.3, 20, `(${o.x},${o.y}) · 距 ${Math.round(d)}`, 10, UITheme.color.dim);
+                const go = this.mk('QB' + i, row, rowW / 2 - 52, 0, 84, 30);
+                this.rect(go, hex, 235, 8);
+                this.lab(go, action === 'gather' ? '采集' : '出征', 12, '#FFFFFF');
+                this.btn(go, () => launch(o, action));
+            });
+
+            // 行军队列
+            UiKit.sectionTitle(panel, '行军队列', left + 8, contentTop - 392, rowW - 16);
             if (active.length === 0) {
-                const empty = this.mk('Empty', panel, 0, contentTop - 268, rowW, 70);
+                const empty = this.mk('Empty', panel, 0, contentTop - 434, rowW, 56);
                 this.rect(empty, UITheme.color.panelDeep, 170, 12);
-                this.lab(empty, '暂无行军\n点击地图资源点 / 野蛮人 / 敌城即可出征', 13, UITheme.color.dim);
+                this.lab(empty, '暂无行军 · 点击上方快捷出征或地图目标发起行军', 12, UITheme.color.dim);
             } else {
                 active.slice(0, 3).forEach((m, i) => {
-                    const y = contentTop - 262 - i * 68;
+                    const y = contentTop - 434 - i * 48;
                     const act = m.returning ? '返回' : m.action === 'gather' ? '采集' : m.action === 'attack' ? '攻击' : '集结';
                     const pct = m.server ? Math.min(1, m.t) : m.gathering ? (m.loadCap > 0 ? Math.min(1, m.gathered / m.loadCap) : 0) : Math.min(1, m.t);
-                    const row = this.mk('MR' + i, panel, 0, y, rowW, 60);
-                    this.rect(row, UITheme.color.panelAlt, 220, 12);
-                    this.textNode(row, 'ML', left + 18, 10, rowW - 260, 24, `${act}中 · ${m.server ? '服务端行军' : '本地行军'}`, 14, UITheme.color.text);
-                    this.textNode(row, 'MP', rowW / 2 - 24 - 120, 10, 120, 24, `${Math.floor(pct * 100)}%`, 15, UITheme.color.gold, Label.HorizontalAlign.RIGHT);
-                    const bar = this.mk('MB', row, 0, -14, rowW - 32, 8);
+                    const row = this.mk('MR' + i, panel, 0, y, rowW, 42);
+                    this.rect(row, UITheme.color.panelAlt, 220, 10);
+                    this.textNode(row, 'ML', left + 14, 8, rowW - 160, 20, `${act}中 · ${m.server ? '服务端行军' : '本地行军'} · 兵力 ${m.troops}`, 12, UITheme.color.text);
+                    this.textNode(row, 'MP', rowW / 2 - 14 - 90, 8, 90, 20, `${Math.floor(pct * 100)}%`, 13, UITheme.color.gold, Label.HorizontalAlign.RIGHT);
+                    const bar = this.mk('MB', row, 0, -11, rowW - 28, 6);
                     const bg = bar.addComponent(Graphics);
-                    bg.fillColor = new Color().fromHEX(UITheme.color.panelDeep); bg.roundRect(-(rowW - 32) / 2, -4, rowW - 32, 8, 4); bg.fill();
+                    bg.fillColor = new Color().fromHEX(UITheme.color.panelDeep); bg.roundRect(-(rowW - 28) / 2, -3, rowW - 28, 6, 3); bg.fill();
                     bg.fillColor = new Color().fromHEX(m.server ? UITheme.color.green : UITheme.color.gold);
-                    if (pct > 0) bg.roundRect(-(rowW - 32) / 2, -4, Math.max(6, (rowW - 32) * pct), 8, 4); bg.fill();
+                    if (pct > 0) bg.roundRect(-(rowW - 28) / 2, -3, Math.max(6, (rowW - 28) * pct), 6, 3); bg.fill();
                 });
             }
             const footY = -panel.getComponent(UITransform).height / 2 + 52;
@@ -3344,40 +3498,112 @@ export default class RokMain extends Component {
             }, UITheme.color.slotActive);
             UiKit.mkButton(panel, 'War', left + footW * 1.5 + gap, footY, footW, 50, '战报', () => this.openServerReports(), UITheme.color.slot);
         } else if (kind === '赛季') {
-            const card = this.mk('SeasonCard', panel, 0, contentTop - 90, rowW, 150);
+            // 赛季阶段：按个人战力推进（离线演示），联机以服务端为准
+            const stageNames = ['开拓', '争锋', '裂变', '结算'];
+            const stage = Math.max(0, Math.min(3, this.seasonStage || Math.floor(this.power / 8000)));
+            const card = this.mk('SeasonCard', panel, 0, contentTop - 70, rowW, 136);
             this.rect(card, UITheme.color.panelAlt, 225, 16);
-            this.textNode(card, 'SN', left + 20, 46, rowW - 40, 30, 'S1 · 维度裂隙', 20, UITheme.color.gold);
-            this.textNode(card, 'SD', left + 20, 14, rowW - 40, 24, '赛季时间：本地演示 · 无结算', 12, UITheme.color.dim);
-            const stats: [string, string][] = [
-                ['联盟旗帜', `${this.flags.length} 面`],
-                ['个人贡献', this.fmt(this.allianceCredits)],
-                ['联盟捐献', this.fmt(this.allianceDonations)],
-                ['赛季排名', `#${Math.max(1, 500 - this.power / 100 | 0)}`],
-            ];
-            stats.forEach(([k, v], i) => {
-                const col = i % 2, row = Math.floor(i / 2);
-                const bx = left + rowW / 4 + col * rowW / 2;
-                this.textNode(card, 'SK' + i, bx, -22 - row * 34, rowW / 2 - 30, 24, k, 12, UITheme.color.dim, Label.HorizontalAlign.CENTER);
-                this.textNode(card, 'SV' + i, bx, -48 - row * 34, rowW / 2 - 30, 26, v, 16, UITheme.color.cyan, Label.HorizontalAlign.CENTER);
+            this.textNode(card, 'SN', left + 20, 46, rowW - 40, 28, 'S1 · 维度裂隙', 19, UITheme.color.gold);
+            this.textNode(card, 'SD', left + 20, 20, rowW - 40, 22, '赛季时间：本地演示 · 联机由服务端结算', 11, UITheme.color.dim);
+            const sx0 = left + 40, sx1 = left + rowW - 40;
+            const stepW = (sx1 - sx0) / (stageNames.length - 1);
+            const lineY = -8;
+            const line = this.mk('SLine', card, 0, lineY, rowW - 80, 6);
+            const lg = line.addComponent(Graphics);
+            lg.fillColor = new Color().fromHEX(UITheme.color.panelDeep); lg.roundRect(-(rowW - 80) / 2, -3, rowW - 80, 6, 3); lg.fill();
+            lg.fillColor = new Color().fromHEX(UITheme.color.gold);
+            const progW = Math.max(6, (rowW - 80) * (stage / (stageNames.length - 1)));
+            lg.roundRect(-(rowW - 80) / 2, -3, progW, 6, 3); lg.fill();
+            stageNames.forEach((name, i) => {
+                const px = sx0 + stepW * i;
+                const dot = this.mk('SDot' + i, card, px, lineY, 22, 22);
+                const dg = dot.addComponent(Graphics);
+                dg.fillColor = new Color().fromHEX(i <= stage ? UITheme.color.gold : UITheme.color.disabled);
+                dg.circle(0, 0, 8); dg.fill();
+                this.lab(this.mk('SDT' + i, card, px, lineY - 28, 90, 20), name, 11, i <= stage ? UITheme.color.text : UITheme.color.dim);
             });
-            UiKit.sectionTitle(panel, '赛季玩法', left + 8, contentTop - 214, rowW - 16);
-            const items: [string, string, Function, boolean][] = [
-                ['英雄榜', '查看本服最强武将', () => this.openHeroRank(), true],
-                ['联盟', '旗帜与联盟领土', () => this.openModule('alliance'), true],
-                ['剧情回放', '三国短剧章节', () => this.openStorylet(), true],
-                ['赛季奖励', '下一阶段开放', () => this.log('赛季奖励未开启。'), false],
+
+            // 个人赛季数据
+            const stats: [string, string, string][] = [
+                ['个人贡献', this.fmt(this.allianceCredits), UITheme.color.gold],
+                ['联盟旗帜', `${this.flags.length} 面`, UITheme.color.cyan],
+                ['赛季战功', this.fmt(this.power), UITheme.color.green],
+                ['赛季排名', `#${Math.max(1, 500 - this.power / 100 | 0)}`, UITheme.color.text],
             ];
-            items.forEach(([name, desc, cb, enabled], i) => {
-                const y = contentTop - 266 - i * 68;
-                const row = this.mk('SR' + i, panel, 0, y, rowW, 60);
-                this.rect(row, enabled ? UITheme.color.panelAlt : UITheme.color.panelDeep, 220, 12);
-                this.textNode(row, 'SRL' + i, left + 18, 10, rowW - 220, 24, name, 15, enabled ? UITheme.color.text : UITheme.color.dim);
-                this.textNode(row, 'SRD' + i, left + 18, -12, rowW - 220, 20, desc, 11, UITheme.color.dim);
-                const go = this.mk('SRB' + i, row, rowW / 2 - 52, 0, 76, 40);
-                this.rect(go, enabled ? UITheme.color.slotActive : UITheme.color.disabled, 240, 10);
-                this.lab(go, enabled ? '前往' : '未开启', 12, enabled ? '#FFFFFF' : UITheme.color.dim);
-                if (enabled) this.btn(go, cb);
+            const sum = this.mk('SeasonSum', panel, 0, contentTop - 174, rowW, 60);
+            this.rect(sum, UITheme.color.panelDeep, 210, 12);
+            stats.forEach(([k, v, hex], i) => {
+                const cx = left + (rowW / 4) * (i + 0.5);
+                this.textNode(sum, 'SK' + i, cx, 12, rowW / 4 - 10, 20, k, 10, UITheme.color.dim, Label.HorizontalAlign.CENTER);
+                this.textNode(sum, 'SV' + i, cx, -12, rowW / 4 - 10, 24, v, 15, hex, Label.HorizontalAlign.CENTER);
             });
+
+            // 赛季任务（3 条，可领取本地奖励）
+            UiKit.sectionTitle(panel, '赛季任务', left + 8, contentTop - 222, rowW - 16);
+            const captured = this.objs.filter(o => o.data && o.data.captured).length;
+            const seasonTasks: [string, string, number, number, number][] = [
+                ['season_credit', '个人贡献达到 300', Math.min(this.allianceCredits, 300), 300, 100],
+                ['season_flag', '联盟旗帜达到 2 面', Math.min(this.flags.length, 2), 2, 120],
+                ['season_cap', '占领 1 处关卡 / 圣所', Math.min(captured, 1), 1, 150],
+            ];
+            seasonTasks.forEach(([id, label, cur, need, reward], i) => {
+                const y = contentTop - 262 - i * 46;
+                const done = cur >= need;
+                const claimed = !!this.seasonClaimed[id];
+                const row = this.mk('ST' + i, panel, 0, y, rowW, 40);
+                this.rect(row, UITheme.color.panelAlt, 210, 10);
+                this.textNode(row, 'STL' + i, left + 14, 8, rowW * 0.52, 20, label, 12, UITheme.color.text);
+                this.textNode(row, 'STP' + i, left + 14, -10, rowW * 0.52, 16, `${cur}/${need}`, 10, done ? UITheme.color.green : UITheme.color.dim);
+                const btn = this.mk('STB' + i, row, rowW / 2 - 56, 0, 92, 28);
+                this.rect(btn, claimed ? UITheme.color.disabled : done ? UITheme.color.green : UITheme.color.slot, 235, 8);
+                this.lab(btn, claimed ? '已领取' : done ? `领取 ${reward}` : '进行中', 11, claimed || !done ? UITheme.color.dim : '#FFFFFF');
+                if (done && !claimed) this.btn(btn, () => {
+                    this.seasonClaimed[id] = true;
+                    this.res.gem += reward;
+                    this.addPoints(Math.floor(reward * 1.5), '赛季');
+                    this.updateRes();
+                    this.log(`赛季任务奖励：宝石 +${reward}，积分 +${Math.floor(reward * 1.5)}`);
+                    this.openMainTab('赛季');
+                });
+            });
+
+            // 赛季排行（本盟与两个示例盟对比）
+            UiKit.sectionTitle(panel, '赛季排行', left + 8, contentTop - 370, rowW - 16);
+            const board: [string, number, number, boolean][] = [
+                ['苍穹盟', 12, 8600, false],
+                ['赤焰军团', 9, 6400, false],
+                [this.unionName, this.flags.length, this.allianceCredits, true],
+            ];
+            board.sort((a, b) => b[2] - a[2]);
+            board.forEach(([name, flags, credit, mine], i) => {
+                const y = contentTop - 410 - i * 44;
+                const row = this.mk('SR' + i, panel, 0, y, rowW, 38);
+                this.rect(row, mine ? UITheme.color.slotActive : UITheme.color.panelAlt, mine ? 220 : 200, 10);
+                this.textNode(row, 'SRK' + i, left + 14, 0, 44, 22, `#${i + 1}`, 13, i === 0 ? UITheme.color.gold : UITheme.color.sub);
+                this.textNode(row, 'SRN' + i, left + 60, 0, rowW * 0.46, 22, name + (mine ? '（本盟）' : ''), 13, mine ? '#FFFFFF' : UITheme.color.text);
+                this.textNode(row, 'SRF' + i, left + rowW * 0.56, 0, rowW * 0.18, 20, `旗帜 ${flags}`, 11, UITheme.color.sub);
+                this.textNode(row, 'SRC' + i, rowW / 2 - 120, 0, 110, 20, `贡献 ${this.fmt(credit)}`, 11, UITheme.color.cyan, Label.HorizontalAlign.RIGHT);
+            });
+
+            const footY = -panel.getComponent(UITransform).height / 2 + 52;
+            const gap = 8, footW = (rowW - gap * 2) / 3;
+            UiKit.mkButton(panel, 'SeasonAlliance', left + footW / 2, footY, footW, 48, '联盟', () => this.openAlliancePanel(), UITheme.color.slot);
+            UiKit.mkButton(panel, 'SeasonReward', left + footW * 1.5 + gap, footY, footW, 48,
+                this.seasonClaimed['final'] ? '奖励已领' : '赛季奖励', () => {
+                    if (this.seasonClaimed['final']) { this.log('赛季奖励已领取。'); return; }
+                    this.seasonClaimed['final'] = true;
+                    this.res.gem += 300; this.addPoints(500, '赛季'); this.updateRes();
+                    this.log('赛季奖励：宝石 +300，积分 +500'); this.openMainTab('赛季');
+                }, this.seasonClaimed['final'] ? UITheme.color.disabled : UITheme.color.gold);
+            UiKit.mkButton(panel, 'SeasonSettle', left + footW * 2.5 + gap * 2, footY, footW, 48, '赛季结算', () => {
+                if (ServerSession.connected && ServerSession.loggedIn) {
+                    ServerSession.send('action.seasonSettle', {}).then((r) => {
+                        this.log(r && r.code === 0 ? '赛季结算已提交服务端。' : `赛季结算失败（${r && r.code}）`);
+                    }).catch(() => this.log('服务器连接失败，赛季结算未提交。'));
+                } else {
+                    this.log('离线演示：赛季结算需连接服务器。');
+                }
+            }, UITheme.color.slotActive);
         }
     }
 
@@ -3683,22 +3909,36 @@ export default class RokMain extends Component {
         const who = msg.nickName || ('玩家' + msg.rid);
         this.pushChatLine(`${tag}${who}: ${msg.msg}`);
     }
-    /** 底部任务条下方的聊天条：未解锁显示锁定提示，解锁后显示最新一条，点击展开面板 */
+    /** 底部任务条下方的聊天条（参考主界面：左侧气泡图标 + 右侧两行频道消息，频道/昵称橙色、内容白色），点击展开面板 */
     renderChat() {
         if (!this.chatNode) return;
         this.chatNode.removeAllChildren();
-        this.rect(this.chatNode, UITheme.color.panelDeep, 170, 8);
         const w = this.chatNode.getComponent(UITransform).width;
+        this.rect(this.chatNode, UITheme.color.panelDeep, 170, 10);
+        // 左侧气泡图标（Graphics 绘制，无需额外位图）
+        const dimmed = !this.chatUnlocked;
+        const bubble = this.mk('Bubble', this.chatNode, -w / 2 + 42, 0, 56, 52);
+        const bg = bubble.addComponent(Graphics);
+        bg.fillColor = new Color().fromHEX(dimmed ? '#6E7F86' : '#D7DEE2');
+        bg.roundRect(-24, -18, 48, 36, 12); bg.fill();
+        bg.moveTo(-16, -18); bg.lineTo(0, -18); bg.lineTo(-16, -32); bg.close(); bg.fill();
+        bg.fillColor = new Color().fromHEX(dimmed ? '#2A363B' : UITheme.color.panelDeep);
+        for (let i = -1; i <= 1; i++) { bg.circle(i * 12, 0, 4); bg.fill(); }
+        // 右侧文字区
+        const textLeft = -w / 2 + 82;
+        const textW = w - 82 - 14;
         if (!this.chatUnlocked) {
-            const l = this.lab(this.mk('Lock', this.chatNode, 0, 0, w - 16, 30),
-                `🔒 聊天 · 主城 ${this.CHAT_UNLOCK_HALL_LV} 级解锁（当前 ${this.hallLevel()} 级）`, 15, UITheme.color.dim);
+            const l = this.lab(this.mk('Lock', this.chatNode, textLeft + textW / 2, 14, textW, 30),
+                `聊天 · 主城 ${this.CHAT_UNLOCK_HALL_LV} 级解锁（当前 ${this.hallLevel()} 级）`, 16, UITheme.color.dim);
             l.horizontalAlign = Label.HorizontalAlign.LEFT;
+            const l2 = this.lab(this.mk('Lock2', this.chatNode, textLeft + textW / 2, -18, textW, 26),
+                '达到等级后可与全服领主实时交流', 13, UITheme.color.dim);
+            l2.horizontalAlign = Label.HorizontalAlign.LEFT;
         } else {
-            const latest = this.chatLines.length ? this.chatLines[this.chatLines.length - 1] : '聊天已解锁，点击展开';
-            const l = this.lab(this.mk('L', this.chatNode, 0, 0, w - 16, 30),
-                (this.chatOpen ? '▾ ' : '▸ ') + latest, 15, '#CFE6EA');
-            l.horizontalAlign = Label.HorizontalAlign.LEFT;
-            l.overflow = Label.Overflow.SHRINK;
+            const lines = this.chatLines.slice(-2);
+            // 不足两行时用提示补齐，保持条高稳定（新的在上）
+            while (lines.length < 2) lines.unshift('[世界]系统: 点击查看世界 / 联盟频道');
+            lines.forEach((text, i) => this.buildChatRow(this.chatNode, textLeft, 22 - i * 40, textW, 36, i, text));
         }
         this.chatNode.off(Node.EventType.TOUCH_END);
         this.chatNode.on(Node.EventType.TOUCH_END, () => {
@@ -3708,6 +3948,30 @@ export default class RokMain extends Component {
             }
             this.chatOpen ? this.closeChatPanel() : this.openChatPanel();
         }, this);
+    }
+    /** 聊天条单行：频道+昵称（橙）+ 内容（白） */
+    private buildChatRow(parent: Node, x: number, y: number, w: number, h: number, idx: number, text: string): void {
+        const m = /^\[(世界|联盟|系统)\]\s*([^:：]+)[:：]\s*(.*)$/.exec(text);
+        const tag = m ? m[1] : '世界';
+        const who = m ? m[2] : '';
+        const body = m ? m[3] : text;
+        const head = m ? `[${tag}] ${who}:` : '';
+        const headColor = tag === '系统' ? '#FFD86B' : (tag === '联盟' ? '#8FD3FF' : '#FFA94D');
+        const row = this.mk('Row' + idx, parent, x + w / 2, y, w, h);
+        if (head) {
+            const hw = Math.min(w * 0.42, Math.max(104, head.length * 16));
+            const hl = this.lab(this.mk('H' + idx, row, -w / 2 + hw / 2, 0, hw, h), head, 16, headColor);
+            hl.horizontalAlign = Label.HorizontalAlign.LEFT;
+            hl.overflow = Label.Overflow.SHRINK;
+            const bw = w - hw - 6;
+            const bl = this.lab(this.mk('B' + idx, row, -w / 2 + hw + 6 + bw / 2, 0, bw, h), body, 16, '#F0F4F5');
+            bl.horizontalAlign = Label.HorizontalAlign.LEFT;
+            bl.overflow = Label.Overflow.SHRINK;
+        } else {
+            const bl = this.lab(this.mk('B' + idx, row, 0, 0, w, h), body, 16, '#F0F4F5');
+            bl.horizontalAlign = Label.HorizontalAlign.LEFT;
+            bl.overflow = Label.Overflow.SHRINK;
+        }
     }
     /** 打开聊天面板（世界/联盟频道 + 历史 + 发送） */
     openChatPanel(): void {
