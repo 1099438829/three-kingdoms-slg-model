@@ -414,9 +414,9 @@ export default class RokMain extends Component {
         const size = this.viewSize();
         this.worldRoot = this.mk('World', this.node, 0, 0, size.width, size.height);
         this.mapView = this.mk('MapView', this.worldRoot, 0, 0, WORLD_W, WORLD_H);
-        // 草地底色：由 3D 相机清屏色提供（3D 层先渲染、2D 层后叠加），这里不再画不透明底块，避免盖住 3D 模型
+        // 草地底色 + 地形装饰：保留河流/沙地，去掉云朵圆斑与灰色三角漂浮物
         const bg = this.mk('Bg', this.mapView, WORLD_W/2, WORLD_H/2, WORLD_W, WORLD_H);
-        this.rect(bg, '#7DB85A', 0);
+        this.rect(bg, '#7DB85A');
         const deco = this.mk('Deco', this.mapView, 0, 0, WORLD_W, WORLD_H);
         deco.setSiblingIndex(1); // 压在 Bg 之上、所有城堡/资源/旗帜之下，避免盖住建筑
         const g = deco.addComponent(Graphics);
@@ -495,14 +495,9 @@ export default class RokMain extends Component {
         this.rok3d = this.getComponent(Rok3D) || this.addComponent(Rok3D);
         const size = this.viewSize();
         this.rok3d.init(WORLD_W, WORLD_H, size.width, size.height);
-        // 2. 调整现有 2D 相机：只渲染 UI_2D，且不清颜色（颜色由 3D 相机清成草地绿）。
-        //    3D 相机 priority = -1 先渲染，2D 地图与 HUD 后渲染 → 3D 模型永远在 HUD 之下，不会盖住顶栏/面板。
+        // 2. 调整现有 2D 相机：去掉 UI_3D 层，避免与 3D 相机重复渲染
         const cam2d = this.node.parent ? this.node.parent.getComponentInChildren(Camera) : null;
-        if (cam2d) {
-            cam2d.visibility = Layers.Enum.UI_2D;
-            cam2d.clearFlags = Camera.ClearFlag.DEPTH_ONLY;
-            cam2d.priority = 0;
-        }
+        if (cam2d) cam2d.visibility = Layers.Enum.UI_2D;
         // 3. 在世界地图放置 3D 城堡 / NPC / 植物 / 草坪
         const r3 = this.rok3d;
         // 玩家主城（新城堡素材替换扁平3D占位）

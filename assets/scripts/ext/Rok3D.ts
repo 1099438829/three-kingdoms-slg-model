@@ -71,17 +71,9 @@ export default class Rok3D extends Component {
             this.cam.projection = Camera.ProjectionType.ORTHO;
             this.cam.near = 1; this.cam.far = 80000;
             this.cam.visibility = L3D;               // 只渲染 3D 层
-            this.cam.priority = -1;                   // 先于 2D 相机渲染：3D 永远在 2D 地图与 HUD 之下
-            this.cam.clearFlags = Camera.ClearFlag.SOLID_COLOR; // 负责清屏：草地绿底
-            this.cam.clearColor = new Color(125, 184, 90, 255);
+            this.cam.priority = 0;                    // 在 2D 地图底图之上、HUD 之下
+            this.cam.clearFlags = Camera.ClearFlag.DEPTH_ONLY;
             this.camNode.lookAt(new Vec3(0, 0, 0));
-        }
-        // 无论复用还是新建：3D 相机先渲染（priority -1）并负责清屏，2D 地图与 HUD 后叠加
-        if (this.cam) {
-            this.cam.priority = -1;
-            this.cam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
-            this.cam.clearColor = new Color(125, 184, 90, 255);
-            this.cam.visibility = L3D;
         }
         // 初始相机对准地图中心
         this.syncCam(12000, 12000, 0.1, canvasW, canvasH);
