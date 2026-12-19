@@ -113,6 +113,7 @@ adb install -r -d <apk>                 # 屏幕亮时通常一次 Success
 - 排查：`grep -n 'xxx(' index.js` 若只有调用没有 `方法名(...) {` 定义即缺失；把方法体补进 RokMain 类的合适位置（如 `layoutHud` 定义前），`node --check` 校验。
 - 诊断 UI 定位：Cocos debug 构建 console.log **不转发到 logcat**。可临时把诊断文字写入某个可见 `Label.string`（如 `this.menuLabels[0].string`），真机截图读取，之后务必移除诊断代码。
 - 每次改完 index.js 必须单独清缓存再打包（见上文 intermediates/assets），否则 APK 不更新。
+- **layoutHud 类布局方法必须整体对齐**：构建产物旧版 layoutHud 缺 `topBg`（顶部灰背景）和 `menuBg`（底部阴影背景）定位 → 两者停在 (0,0) 叠成屏幕中间一条深色横条，同时顶部灰背景消失。源码新版用 `safeInsets()`，需同时给 RokMain 模块补 `safeInsets = module.safeInsets` 导入。补方法时优先整段替换而非零散补丁。
 
 ## 6. 提交前检查清单
 
