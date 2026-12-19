@@ -33,8 +33,26 @@ func (this*Chat) InitRouter(r *net.Router) {
 	g.AddRouter("logout", this.logout, middleware.CheckRId())
 	g.AddRouter("chat", this.chat, middleware.CheckRId())
 	g.AddRouter("history", this.history, middleware.CheckRId())
+	g.AddRouter("unlock", this.unlock, middleware.CheckRId())
 	g.AddRouter("join", this.join, middleware.CheckRId())
 	g.AddRouter("exit", this.exit, middleware.CheckRId())
+}
+
+// unlock 返回聊天解锁状态：主城达到 ChatUnlockLevel 才允许使用聊天，默认关闭
+func (this*Chat) unlock(req *net.WsMsgReq, rsp *net.WsMsgRsp) {
+	rspObj := &proto.UnlockRsp{}
+	rsp.Body.Code = constant.OK
+	rsp.Body.Msg = rspObj
+
+	p, _ := req.Conn.GetProperty("rid")
+	rid := 0
+	if p != nil {
+		rid = p.(int)
+	}
+	lv := logic.HallLevel(rid)
+	rspObj.HallLevel = lv
+	rspObj.RequiredLevel = logic.ChatUnlockLevel
+	rspObj.Unlocked = lv >= logic.ChatUnlockLevel
 }
 
 func (this*Chat) login(req *net.WsMsgReq, rsp *net.WsMsgRsp) {
@@ -84,6 +102,12 @@ func (this*Chat) chat(req *net.WsMsgReq, rsp *net.WsMsgRsp) {
 
 	p, _ := req.Conn.GetProperty("rid")
 	rid := p.(int)
+	// 聊天解锁校验：主城未达到等级禁止发送
+	if !logic.ChatUnlocked(rid) {
+		rsp.Body.Code = constant.CannotGiveUp // 复用"条件不足"错误码，避免改动常量包
+		rsp.Body.Msg = &proto.ChatMsg{}
+		return
+	}
 	if reqObj.Type == 0 {
 		//世界聊天
 		rsp.Body.Msg = this.worldGroup.PutMsg(reqObj.Msg, rid, 0)
@@ -116,6 +140,12 @@ func (this*Chat) history(req *net.WsMsgReq, rsp *net.WsMsgRsp) {
 	rspObj.Msgs = []proto.ChatMsg{}
 	p, _ := req.Conn.GetProperty("rid")
 	rid := p.(int)
+	// 聊天解锁校验
+	if !logic.ChatUnlocked(rid) {
+		rsp.Body.Code = constant.CannotGiveUp
+		rsp.Body.Msg = rspObj
+		return
+	}
 
 	if reqObj.Type == 0 {
 		r := this.worldGroup.History()

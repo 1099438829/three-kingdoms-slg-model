@@ -62,3 +62,14 @@ type ExitRsp struct {
 	Type	int8	`json:"type"`	//0世界聊天、1联盟聊天
 	Id		int		`json:"id"`
 }
+
+// UnlockReq 聊天解锁状态查询（客户端进服后询问）
+type UnlockReq struct {
+}
+
+// UnlockRsp 聊天解锁状态：城堡/主城达到指定等级才解锁，默认关闭
+type UnlockRsp struct {
+	HallLevel     int8 `json:"hallLevel"`     // 当前主城等级
+	RequiredLevel int8 `json:"requiredLevel"` // 解锁所需等级
+	Unlocked      bool `json:"unlocked"`      // 是否已解锁
+}

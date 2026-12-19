@@ -205,6 +205,12 @@ export default class RokMain extends Component {
     }
     chatLines: string[] = [];
     troopLabel: Label = null;
+    // 聊天（城堡4级解锁；默认关闭；服务端 chat.* 权威）
+    chatUnlocked = false;          // 是否已解锁（城堡达到4级）
+    chatOpen = false;              // 聊天面板是否展开（默认关闭）
+    chatChannel: 'world' | 'union' = 'world';
+    chatInput = '';                // 输入框文本（离线用系统键盘替代时保存）
+    CHAT_UNLOCK_HALL_LV = 4;
 
     onLoad() {
         try { if (profiler && (profiler as any).hideStats) (profiler as any).hideStats(); } catch (e) {}
@@ -216,6 +222,8 @@ export default class RokMain extends Component {
         // 城池升级队列 / 设施等级：服务端通过 WebSocket 实时推送，客户端局部刷新
         EventMgr.on('city.queue.push', this.onServerQueuePush, this);
         EventMgr.on('city.facility.update', this.onServerFacilityUpdate, this);
+        // 服务端聊天广播
+        EventMgr.on('chat.push', this.onServerChatPush, this);
         // 扩展模块（道具/锻造/装备/联盟领土/地图扩展）：加载三张配置并注册 ext.* 协议监听
         ExtModule.init();
         // 配置就绪后再联机，保证服务端推送能被扩展 Command 正确接收
@@ -252,6 +260,8 @@ export default class RokMain extends Component {
             const serverArmyId = Number((window as any).__SERVER_ARMY_ID__ || 0);
             const serverCityId = Number((window as any).__SERVER_CITY_ID__ || 0);
             if (serverArmyId > 0) this.enableServerArmy(serverArmyId, serverCityId);
+            // 聊天默认关闭：城堡达到4级才解锁；先按本地城级判断，联机后再由服务端校正
+            this.refreshChatUnlock();
             this.startChat();
             LoadingView.setProgress(0.82);
             this.schedule(this.production, 5);
@@ -261,6 +271,8 @@ export default class RokMain extends Component {
             (window as any).__ROK__ = this;
             // 若扩展配置已就绪（ext.ready 早于本阶段触发），补一次联机引导
             if (ExtModule.ready) this.bootstrapServer();
+            // 首次进入首页的引导页（仅首次，记住标记）
+            this.scheduleOnce(() => this.maybeShowEntryGuide(), 0.6);
         });
     }
 
@@ -288,6 +300,8 @@ export default class RokMain extends Component {
         this.log('服务器会话就绪：' + (snap && snap.nickName ? snap.nickName : ''));
         // 拉取主城设施等级与升级队列（服务端权威）
         this.syncCityFromServer();
+        // 聊天解锁由服务端权威判定
+        this.queryServerChatUnlock();
     }
 
     /** 服务端城市数据更新（role.myCity 回包） */
@@ -3599,31 +3613,247 @@ export default class RokMain extends Component {
         this.updateRes(); this.updateTroopLabel();
         this.saveGame();
     }
+    // ================= 聊天（城堡4级解锁 / 默认关闭 / 服务端 chat.* 权威） =================
+    /** 本地城堡（主城）等级：离线取建筑角标，联机取服务端设施 */
+    hallLevel(): number {
+        const hall = this.cityBuildings.find(b => b.kind === 'iso_hall');
+        let lv = hall ? hall.level : 1;
+        if (this.serverFacilities && this.serverFacilities.length) {
+            const f = this.serverFacilities.find((x: any) => Number(x.type) === 0); // 0=主城
+            if (f) lv = Math.max(1, Number(f.level || 1));
+        }
+        return Math.max(1, lv);
+    }
+    /** 刷新解锁状态（本地城级判定；联机时再由服务端校正） */
+    refreshChatUnlock(): void {
+        const was = this.chatUnlocked;
+        this.chatUnlocked = this.hallLevel() >= this.CHAT_UNLOCK_HALL_LV;
+        if (this.chatUnlocked && !was) this.log(`主城达到 ${this.CHAT_UNLOCK_HALL_LV} 级，聊天功能已解锁！`);
+        if (!this.chatUnlocked) this.chatOpen = false;
+        this.renderChat();
+    }
+    /** 服务端权威查询聊天解锁（chat.unlock，失败时回退本地城级） */
+    queryServerChatUnlock(): void {
+        if (!ServerSession.connected || !ServerSession.loggedIn) return;
+        ServerSession.send('chat.unlock', {}).then((r) => {
+            const lv = r && r.msg && r.msg.hallLevel !== undefined ? Number(r.msg.hallLevel) : this.hallLevel();
+            const req = r && r.msg && r.msg.requiredLevel !== undefined ? Number(r.msg.requiredLevel) : this.CHAT_UNLOCK_HALL_LV;
+            this.CHAT_UNLOCK_HALL_LV = req > 0 ? req : 4;
+            const was = this.chatUnlocked;
+            this.chatUnlocked = lv >= this.CHAT_UNLOCK_HALL_LV;
+            if (this.chatUnlocked && !was) this.log(`主城达到 ${this.CHAT_UNLOCK_HALL_LV} 级，聊天功能已解锁！`);
+            if (!this.chatUnlocked) this.chatOpen = false;
+            this.renderChat();
+        }).catch(() => {});
+    }
     startChat() {
+        // 离线演示：仅在解锁后推送系统/联盟示例消息；联机后由 chat.history/chat.push 接管
+        if (!this.chatUnlocked) return;
         const lines = ['[联盟]织网者: 把关一旗铺过去。', '[联盟]铁砧: 圣坛增益别叠加。', '[世界]路人甲: 金矿Lv5好肥。', '[联盟]盟主: 集结野蛮人Lv5！', '[系统]采集速度+10%生效。'];
         let i = 0;
         const push = () => {
-            this.chatLines.push(lines[i % lines.length]); i++;
-            if (this.chatLines.length > 3) this.chatLines.shift();
-            this.renderChat();
+            if (!this.chatUnlocked) return;
+            this.pushChatLine(lines[i % lines.length]); i++;
         };
         push(); push(); push();
         this.schedule(push, 6);
     }
+    /** 追加一条聊天（去重上限 40 条，供面板展示） */
+    pushChatLine(text: string): void {
+        this.chatLines.push(text);
+        if (this.chatLines.length > 40) this.chatLines.shift();
+        this.renderChat();
+        if (this.chatOpen) this.renderChatPanel();
+    }
+    /** 服务端聊天推送 chat.push */
+    private onServerChatPush(packet: any): void {
+        const m = extPayload(packet);
+        const msg = m && m.msg ? m : m;
+        if (!msg || !msg.msg) return;
+        const tag = msg.type === 1 ? '[联盟]' : '[世界]';
+        const who = msg.nickName || ('玩家' + msg.rid);
+        this.pushChatLine(`${tag}${who}: ${msg.msg}`);
+    }
+    /** 底部任务条下方的聊天条：未解锁显示锁定提示，解锁后显示最新一条，点击展开面板 */
     renderChat() {
         if (!this.chatNode) return;
         this.chatNode.removeAllChildren();
-        this.rect(this.chatNode, UITheme.color.panelDeep, 150, 8);
+        this.rect(this.chatNode, UITheme.color.panelDeep, 170, 8);
         const w = this.chatNode.getComponent(UITransform).width;
-        // 聊天占一行：只显示最新一条，超出宽度截断
-        const latest = this.chatLines.length ? this.chatLines[this.chatLines.length - 1] : '';
-        const l = this.lab(this.mk('L', this.chatNode, 0, 0, w - 16, 30), latest, UITheme.fs.body, '#CFE6EA');
-        l.horizontalAlign = Label.HorizontalAlign.LEFT;
-        l.overflow = Label.Overflow.SHRINK;
+        if (!this.chatUnlocked) {
+            const l = this.lab(this.mk('Lock', this.chatNode, 0, 0, w - 16, 30),
+                `🔒 聊天 · 主城 ${this.CHAT_UNLOCK_HALL_LV} 级解锁（当前 ${this.hallLevel()} 级）`, 15, UITheme.color.dim);
+            l.horizontalAlign = Label.HorizontalAlign.LEFT;
+        } else {
+            const latest = this.chatLines.length ? this.chatLines[this.chatLines.length - 1] : '聊天已解锁，点击展开';
+            const l = this.lab(this.mk('L', this.chatNode, 0, 0, w - 16, 30),
+                (this.chatOpen ? '▾ ' : '▸ ') + latest, 15, '#CFE6EA');
+            l.horizontalAlign = Label.HorizontalAlign.LEFT;
+            l.overflow = Label.Overflow.SHRINK;
+        }
+        this.chatNode.off(Node.EventType.TOUCH_END);
+        this.chatNode.on(Node.EventType.TOUCH_END, () => {
+            if (!this.chatUnlocked) {
+                this.log(`聊天需要主城达到 ${this.CHAT_UNLOCK_HALL_LV} 级，当前 ${this.hallLevel()} 级。`);
+                return;
+            }
+            this.chatOpen ? this.closeChatPanel() : this.openChatPanel();
+        }, this);
+    }
+    /** 打开聊天面板（世界/联盟频道 + 历史 + 发送） */
+    openChatPanel(): void {
+        if (!this.chatUnlocked) return;
+        this.chatOpen = true;
+        this.renderChat();
+        this.closeModule();
+        const panel = this.openModalPanel('ChatPanel', 660, 900);
+        const contentTop = this.panelHeader(panel, '聊天', `主城 ${this.hallLevel()} 级 · 世界 / 联盟`);
+        const pw = panel.getComponent(UITransform).width, ph = panel.getComponent(UITransform).height;
+        const rowW = pw - 52;
+        // 频道标签
+        const tabs: [string, string][] = [['world','世界'], ['union','联盟']];
+        tabs.forEach(([id, name], i) => {
+            const x = -rowW / 2 + 60 + i * 120;
+            const on = this.chatChannel === id;
+            const tb = this.mk('CTab' + i, panel, x, contentTop - 34, 108, 46);
+            this.rect(tb, on ? UITheme.color.slotActive : UITheme.color.slot, 250, 10);
+            this.lab(tb, name, 16, on ? '#FFFFFF' : UITheme.color.sub);
+            this.btn(tb, () => { this.chatChannel = id as any; this.openChatPanel(); });
+        });
+        // 消息列表（最近 12 条）
+        const listH = 520, listY = contentTop - 70 - listH / 2;
+        const list = this.mk('ChatList', panel, 0, listY, rowW, listH);
+        this.rect(list, UITheme.color.panelDeep, 235, 12);
+        const shown = this.chatLines.slice(-12);
+        if (!shown.length) {
+            this.lab(this.mk('Empty', list, 0, 0, rowW - 20, 30), '暂无消息，发送第一条吧', 14, UITheme.color.dim);
+        } else {
+            shown.forEach((text, i) => {
+                const y = listH / 2 - 26 - i * 42;
+                const l = this.lab(this.mk('Msg' + i, list, 0, y, rowW - 20, 38), text, 14, UITheme.color.text);
+                l.horizontalAlign = Label.HorizontalAlign.LEFT;
+                l.overflow = Label.Overflow.SHRINK;
+            });
+        }
+        // 输入区 + 发送
+        const inputY = listY - listH / 2 - 34;
+        const input = this.mk('ChatInput', panel, -84, inputY, rowW - 200, 52);
+        this.rect(input, UITheme.color.panelAlt, 255, 10);
+        const il = this.lab(this.mk('IT', input, 12, 0, rowW - 224, 44), this.chatInput || '输入聊天内容…', 15, this.chatInput ? UITheme.color.text : UITheme.color.dim);
+        il.horizontalAlign = Label.HorizontalAlign.LEFT;
+        il.overflow = Label.Overflow.SHRINK;
+        // 点击输入：离线演示用快捷候选；联机可接系统键盘（Web 下 prompt）
+        this.btn(input, () => {
+            const t = sys.isBrowser ? window.prompt('输入聊天内容', this.chatInput) : this.chatInput;
+            if (t && t.trim()) { this.chatInput = t.trim(); this.openChatPanel(); }
+        });
+        UiKit.mkButton(panel, 'Send', rowW / 2 - 60, inputY, 108, 52, '发送', () => this.sendChat(), UITheme.color.slotActive);
+        // 关闭面板
+        const footY = -ph / 2 + 40;
+        UiKit.mkButton(panel, 'ChatClose', 0, footY, 200, 50, '返回地图', () => this.closeChatPanel(), UITheme.color.slot);
+        // 拉取历史（联机）
+        if (ServerSession.connected && ServerSession.loggedIn) {
+            ServerSession.send('chat.history', { type: this.chatChannel === 'union' ? 1 : 0 }).then((r) => {
+                const msgs = r && r.msg && Array.isArray(r.msg.msgs) ? r.msg.msgs : [];
+                if (!msgs.length) return;
+                this.chatLines = msgs.map((m: any) => {
+                    const tag = Number(m.type) === 1 ? '[联盟]' : '[世界]';
+                    return `${tag}${m.nickName || ('玩家' + m.rid)}: ${m.msg}`;
+                }).slice(-40);
+                this.renderChatPanel();
+            }).catch(() => {});
+        }
+    }
+    /** 重绘聊天面板内容（保留滚动位置简化：整面板重建） */
+    renderChatPanel(): void {
+        if (this.chatOpen) this.openChatPanel();
+    }
+    /** 发送聊天：联机走 chat.chat，离线回显本地 */
+    sendChat(): void {
+        const text = (this.chatInput || '').trim();
+        if (!text) { this.log('请输入聊天内容'); return; }
+        this.chatInput = '';
+        if (ServerSession.connected && ServerSession.loggedIn) {
+            ServerSession.send('chat.chat', { type: this.chatChannel === 'union' ? 1 : 0, msg: text }).then((r) => {
+                if (r && r.code !== 0) this.log('聊天发送失败（' + r.code + '）');
+                else this.pushChatLine(`[${this.chatChannel === 'union' ? '联盟' : '世界'}]我: ${text}`);
+            }).catch(() => this.pushChatLine(`[${this.chatChannel === 'union' ? '联盟' : '世界'}]我: ${text}`));
+        } else {
+            this.pushChatLine(`[${this.chatChannel === 'union' ? '联盟' : '世界'}]我: ${text}`);
+        }
+        this.openChatPanel();
+    }
+    closeChatPanel(): void {
+        this.chatOpen = false;
+        this.closeModule();
+        this.renderChat();
+    }
+
+    // ================= 首次进入首页引导（仅首次，记住标记） =================
+    private entryGuideKey = 'rok_entry_guide_v1';
+    private entryGuidePage = 0;
+    /** 首次进入首页时弹出介绍页，展示主界面核心区域；已完成则跳过 */
+    maybeShowEntryGuide(): void {
+        let done = false;
+        try { done = typeof localStorage !== 'undefined' && localStorage.getItem(this.entryGuideKey) === '1'; } catch (e) {}
+        if (done) return;
+        this.openEntryGuide(0);
+    }
+    openEntryGuide(page = 0): void {
+        this.closeModule();
+        this.entryGuidePage = Math.max(0, Math.min(3, page));
+        const panel = this.openModalPanel('EntryGuide', 720, 1240);
+        const pw = panel.getComponent(UITransform).width, ph = panel.getComponent(UITransform).height;
+        this.rect(panel, '#EAD9B5', 255, 18);
+        const pages: { title: string; sub: string; icon: string; lines: string[] }[] = [
+            { title: '欢迎来到维度觉醒', sub: '1 / 4 · 你的征途从这里开始', icon: 'iso_hall',
+              lines: ['这是你的主城与世界地图。', '先熟悉界面，再一步步争霸天下。', '点击「下一步」继续认识主界面。'] },
+            { title: '顶部资源与战力', sub: '2 / 4 · 经营的根基', icon: 'map_res_food',
+              lines: ['顶部显示粮食、木材、石料、金币与宝石。', 'avatar 旁是战力与 VIP 等级。', '资源靠采集与建筑产出，用于升级与征兵。'] },
+            { title: '建造与主线任务', sub: '3 / 4 · 成长的主线', icon: 'btn_build',
+              lines: ['左下锤子进入建造，升级农田、伐木场、兵营。', '任务条显示升级队列与主线进度。', '随着主线推进解锁建筑与玩法。'] },
+            { title: '世界、统帅与聊天', sub: '4 / 4 · 准备出征', icon: 'lord_avatar',
+              lines: ['底部菜单可进入主城、统帅、出征、联盟、赛季。', '右侧按钮有背包、商店、任务、战报。', '聊天需主城升到 4 级解锁，默认关闭。'] },
+        ];
+        const cur = pages[this.entryGuidePage];
+        // 顶部标题
+        this.lab(this.mk('EGTitle', panel, 0, ph / 2 - 120, pw - 60, 54), cur.title, 32, '#3A2A1A');
+        this.lab(this.mk('EGSub', panel, 0, ph / 2 - 172, pw - 60, 36), cur.sub, 18, '#6B4A32');
+        // 图标区
+        const art = this.mk('EGArt', panel, 0, 130, 300, 300);
+        this.refGradCard(art, 'EGBg', 0, 0, 300, 300, '#FBF1D8', '#D9BE93', 20);
+        this.spr(this.mk('EGIcon', art, 0, 0, 220, 220), cur.icon, 220, 220);
+        // 说明文字
+        cur.lines.forEach((line, i) => {
+            this.lab(this.mk('EGLine' + i, panel, 0, -110 - i * 62, pw - 90, 48), '· ' + line, 19, '#3A2A1A');
+        });
+        // 页码圆点
+        for (let i = 0; i < pages.length; i++) {
+            const dot = this.mk('EGDot' + i, panel, -36 + i * 24, -ph / 2 + 150, 14, 14);
+            this.rect(dot, i === this.entryGuidePage ? '#C4552E' : '#B08A62', 255, 7);
+        }
+        // 底部按钮：上一步 / 下一步(最后一步完成) / 跳过
+        const by = -ph / 2 + 66;
+        if (this.entryGuidePage > 0) {
+            UiKit.mkButton(panel, 'EGPrev', -pw / 2 + 118, by, 150, 54, '上一步', () => this.openEntryGuide(this.entryGuidePage - 1), '#B08A62');
+        }
+        UiKit.mkButton(panel, 'EGNext', pw / 2 - 140, by, 200, 54,
+            this.entryGuidePage >= pages.length - 1 ? '开始游戏' : '下一步',
+            () => {
+                if (this.entryGuidePage >= pages.length - 1) {
+                    try { if (typeof localStorage !== 'undefined') localStorage.setItem(this.entryGuideKey, '1'); } catch (e) {}
+                    this.closeModule();
+                    this.log('引导完成，祝你早日一统天下。');
+                } else this.openEntryGuide(this.entryGuidePage + 1);
+            }, '#C4552E');
+        UiKit.mkButton(panel, 'EGSkip', 0, by - 66, 160, 44, '跳过引导', () => {
+            try { if (typeof localStorage !== 'undefined') localStorage.setItem(this.entryGuideKey, '1'); } catch (e) {}
+            this.closeModule();
+        }, '#8A6244');
     }
     log(s: string) {
         this.chatLines.push('[系统]' + s);
-        if (this.chatLines.length > 3) this.chatLines.shift();
+        if (this.chatLines.length > 40) this.chatLines.shift();
         this.renderChat();
         console.log('[ROK]', s);
     }
@@ -3754,6 +3984,8 @@ export default class RokMain extends Component {
                 if (rec.lvLabel) rec.lvLabel.string = '' + lv;
             }
         }
+        // 主城等级变化可能触发聊天解锁
+        this.refreshChatUnlock();
     }
 
     /** 应用服务端升级队列：映射为 buildJob，驱动面板/队列条/建筑进度局部刷新 */
