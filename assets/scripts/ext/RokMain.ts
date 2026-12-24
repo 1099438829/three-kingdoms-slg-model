@@ -10,7 +10,7 @@ import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, S
 import Rok3D from './Rok3D';
 import DramaPlayer from './DramaPlayer';
 import LoadingView from './LoadingView';
-import { UiKit, UITheme, viewSize, safeBounds, safeInsets } from './UiKit';
+import { UiKit, UITheme, viewSize, safeBounds, safeInsets, installAdaptiveResolution } from './UiKit';
 import { ExtArmyProxy, ArmyCommand, ServerArmy, armyErrorMessage } from './ExtArmyProxy';
 import ExtGeneralProxy, { HeroRankEntry } from './ExtGeneralProxy';
 import ExtModule from './ExtModule';
@@ -214,6 +214,11 @@ export default class RokMain extends Component {
     CHAT_UNLOCK_HALL_LV = 4;
 
     onLoad() {
+        // Apply the responsive design policy before any HUD or video layout is
+        // built. Native builds do not necessarily expose window, so keep all
+        // runtime globals behind a guarded local reference.
+        installAdaptiveResolution();
+        const runtimeWindow: any = typeof window !== 'undefined' ? window : {};
         try { if (profiler && (profiler as any).hideStats) (profiler as any).hideStats(); } catch (e) {}
         EventMgr.on('ext.army.updated', this.onServerArmyPush, this);
         EventMgr.on('ext.warReport.updated', this.onServerWarPush, this);
@@ -258,8 +263,8 @@ export default class RokMain extends Component {
             this.ensureDailyReset();
             // 登录/建角流程可在创建后写入 window.__SERVER_ARMY_ID__ 与 __SERVER_CITY_ID__。
             // 未提供时维持离线演示，避免预览环境因未登录而弹出网络错误。
-            const serverArmyId = Number((window as any).__SERVER_ARMY_ID__ || 0);
-            const serverCityId = Number((window as any).__SERVER_CITY_ID__ || 0);
+            const serverArmyId = Number(runtimeWindow.__SERVER_ARMY_ID__ || 0);
+            const serverCityId = Number(runtimeWindow.__SERVER_CITY_ID__ || 0);
             if (serverArmyId > 0) this.enableServerArmy(serverArmyId, serverCityId);
             // 聊天默认关闭：城堡达到4级才解锁；先按本地城级判断，联机后再由服务端校正
             this.refreshChatUnlock();
@@ -269,7 +274,7 @@ export default class RokMain extends Component {
             this.schedule(this.refreshQueue, 1);
             this.log('欢迎来到维度觉醒。点击资源点采集，点击野蛮人攻击。');
             this.node.on(Node.EventType.MOUSE_WHEEL, this.onMouseWheel, this);
-            (window as any).__ROK__ = this;
+            runtimeWindow.__ROK__ = this;
             // 若扩展配置已就绪（ext.ready 早于本阶段触发），补一次联机引导
             if (ExtModule.ready) this.bootstrapServer();
             // 首次进入首页的引导页（仅首次，记住标记）
@@ -4014,7 +4019,8 @@ export default class RokMain extends Component {
         il.overflow = Label.Overflow.SHRINK;
         // 点击输入：离线演示用快捷候选；联机可接系统键盘（Web 下 prompt）
         this.btn(input, () => {
-            const t = sys.isBrowser ? window.prompt('输入聊天内容', this.chatInput) : this.chatInput;
+            const t = sys.isBrowser && typeof window !== 'undefined' && typeof window.prompt === 'function'
+                ? window.prompt('输入聊天内容', this.chatInput) : this.chatInput;
             if (t && t.trim()) { this.chatInput = t.trim(); this.openChatPanel(); }
         });
         UiKit.mkButton(panel, 'Send', rowW / 2 - 60, inputY, 108, 52, '发送', () => this.sendChat(), UITheme.color.slotActive);
