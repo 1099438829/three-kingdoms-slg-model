@@ -25,6 +25,15 @@ var sqlIdentifier = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 // TestDB connects to MySQL, creates the configured database when necessary,
 // and initializes the shared xorm engine.  Configuration and connection errors
 // are returned to the caller instead of causing an init-time panic.
+// MustTestDB preserves the fail-fast behavior of the legacy network services.
+// New HTTP startup code uses TestDB directly so it can choose memory storage
+// only when MySQL was not configured.
+func MustTestDB() {
+	if err := TestDB(); err != nil {
+		panic(fmt.Sprintf("database initialization failed: %v", err))
+	}
+}
+
 func TestDB() error {
 	mysqlConfig, err := config.File.GetSection("mysql")
 	if err != nil {
