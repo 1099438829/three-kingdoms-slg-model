@@ -20,6 +20,7 @@ import ExtMapCommand from './ExtMapCommand';
 import { ServerSession } from '../network/ServerSession';
 import { extPayload } from './ExtPush';
 import { GameSettings } from './GameSettings';
+import Lifecycle from './Lifecycle';
 import { EventMgr } from '../utils/EventMgr';
 const { ccclass } = _decorator;
 
@@ -1557,6 +1558,7 @@ export default class RokMain extends Component {
         const sideBtns: [string, string, Function][] = [
             ['btn_bag', '背包', () => this.openModule('bag')],
             ['icon_trophy', '商店', () => this.openShopView()],
+            ['btn_activity', '服务', () => Lifecycle.open()],
             ['btn_activity', '活动', () => this.openModule('activity')],
             ['btn_alliance', '联盟', () => this.openModule('alliance')],
             ['btn_task', '任务', () => this.openModule('task')],

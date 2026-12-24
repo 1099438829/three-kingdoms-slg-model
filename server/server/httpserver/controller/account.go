@@ -7,14 +7,11 @@ import (
 	"slgserver/log"
 	myhttp "slgserver/server/httpserver"
 	"slgserver/server/httpserver/logic"
-	"slgserver/server/httpserver/middleware"
 )
 
 type AccountController struct{}
 
 func (self AccountController) RegisterRoutes(g *echo.Group) {
-	g.Use(middleware.Cors())
-	
 	g.Any("/account/register", self.register)
 	g.Any("/account/changepwd", self.changePwd)
 	g.Any("/account/forgetpwd", self.forgetPwd)
@@ -27,7 +24,7 @@ func (self AccountController) register(ctx echo.Context) error {
 	if err := logic.DefaultUser.CreateUser(ctx); err != nil {
 		data["code"] = err.(*myhttp.MyError).Id()
 		data["errmsg"] = err.(*myhttp.MyError).Error()
-	}else{
+	} else {
 		data["code"] = constant.OK
 	}
 
@@ -48,7 +45,7 @@ func (self AccountController) changePwd(ctx echo.Context) error {
 	if err := logic.DefaultUser.ChangePassword(ctx); err != nil {
 		data["code"] = err.(*myhttp.MyError).Id()
 		data["errmsg"] = err.(*myhttp.MyError).Error()
-	}else{
+	} else {
 		data["code"] = constant.OK
 	}
 
@@ -61,4 +58,3 @@ func (self AccountController) resetPwd(ctx echo.Context) error {
 	ctx.String(http.StatusOK, "resetPwd")
 	return nil
 }
-

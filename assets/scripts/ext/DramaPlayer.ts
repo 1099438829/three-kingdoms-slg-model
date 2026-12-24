@@ -359,9 +359,12 @@ export default class DramaPlayer extends Component {
     private resolveUrl(url: string): string {
         if (!url) return url;
         if (/^(https?:)?\/\//.test(url)) return url;              // 已是绝对 URL
-        const host = (this.cfg.videoHost || 'http://localhost:8932').replace(/\/+$/, '');
+        const host = (this.cfg.videoHost || '').replace(/\/+$/, '');
         const q = this.cfg.videoQuery || '';
-        return host + '/' + url.replace(/^\/+/, '') + q;
+        const path = url.replace(/^\/+/, '');
+        // An empty host keeps the URL relative to the deployed Web origin;
+        // native builds can continue to use their packaged video resources.
+        return (host ? host + '/' : '') + path + q;
     }
 
     /** 从 url 推断本地打包资源路径（videos/epNN.mp4 -> resources/videos/epNN） */
