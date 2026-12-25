@@ -70,7 +70,7 @@ export STRIPE_WEBHOOK_SECRET='set-in-the-deployment-environment'
 export GM_ADMIN_TOKEN='set-in-the-deployment-environment'
 ```
 
-跨域 Web 客户端必须显式配置 `HTTP_ALLOWED_ORIGINS`；未配置时仅允许同源请求，只有明确设置 `*` 才开放任意来源。Stripe 使用服务端下单和 webhook 本地验签，回调会核对订单渠道、金额和 provider reference，并进行事务幂等发货。旧版 `/pay/notify` 的模拟渠道默认关闭，必须同时设置 `PAYMENT_ALLOW_MOCK=1` 和 `PAYMENT_MOCK_SECRET`，并使用 HMAC-SHA256 验签；不要在生产开启模拟支付。微信、支付宝渠道尚需接入各自的生产 SDK/平台证书验签，未实现验签时不会创建无法发货的订单，也不会把回调伪装成已完成支付。
+跨域 Web 客户端必须显式配置 `HTTP_ALLOWED_ORIGINS`；未配置时仅允许同源请求，只有明确设置 `*` 才开放任意来源。Stripe 使用服务端下单和 webhook 本地验签，回调会核对订单渠道、金额和 provider reference，并进行事务幂等发货。生命周期和旧版 `/pay/notify` 的模拟渠道均默认关闭，必须同时设置 `PAYMENT_ALLOW_MOCK=1` 和 `PAYMENT_MOCK_SECRET`，并使用 HMAC-SHA256 验签；不要在生产开启模拟支付。微信、支付宝渠道尚需接入各自的生产 SDK/平台证书验签，未实现验签时不会创建无法发货的订单，也不会把回调伪装成已完成支付。
 
 数据库会自动创建 `lifecycle_*` 表；也可将 `server/data/conf/db.sql` 与生命周期建表语句纳入部署迁移流程。GM 令牌应由独立管理后台持有并定期轮换；客户端仅在当前内存会话使用，不会写入共享本地存储。
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -40,15 +39,11 @@ type PaymentManager struct {
 
 func NewPaymentManager(cfg Config) *PaymentManager {
 	manager := &PaymentManager{providers: make(map[string]PaymentProvider)}
-	if cfg.PaymentAllowMock {
-		secret := cfg.MockSecret
-		if secret == "" {
-			buf := make([]byte, 32)
-			if _, err := rand.Read(buf); err == nil {
-				secret = hex.EncodeToString(buf)
-			}
-		}
-		manager.providers["mock"] = NewMockProvider(secret)
+	if cfg.PaymentAllowMock && cfg.MockSecret != "" {
+		// Mock payments are an explicit development opt-in. Never silently
+		// generate a secret or enable the channel because it was requested
+		// without deployment configuration.
+		manager.providers["mock"] = NewMockProvider(cfg.MockSecret)
 	}
 	if cfg.StripeSecretKey != "" {
 		manager.providers["stripe"] = NewStripeProvider(cfg.StripeSecretKey, cfg.StripeWebhookSecret, cfg.StripeBaseURL)
