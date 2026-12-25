@@ -8,11 +8,13 @@
     "android": {
       "packageName": "com.sanguozhi.dimawaken",
       "apiLevel": "android-34",
-      "appABIs": ["arm64-v8a"],
+      "appABIs": [
+        "arm64-v8a"
+      ],
       "orientation": {
         "portrait": true,
-        "landscapeRight": false,
-        "landscapeLeft": false,
+        "landscapeRight": true,
+        "landscapeLeft": true,
         "upsideDown": false
       },
       "useDebugKeystore": true,
@@ -20,9 +22,7 @@
         "vulkan": false,
         "gles3": true,
         "gles2": true
-      },
-      "sdkPath": "/Users/elex-mb182/Library/Android/sdk",
-      "ndkPath": "/Users/elex-mb182/Library/Android/sdk/ndk/25.1.8937393"
+      }
     },
     "native": {
       "makeAfterBuild": true,

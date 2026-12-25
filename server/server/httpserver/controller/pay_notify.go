@@ -18,7 +18,6 @@ import (
 	"slgserver/config"
 	"slgserver/constant"
 	"slgserver/log"
-	"slgserver/server/httpserver/middleware"
 	"slgserver/server/slgserver/logic/mgr"
 	"slgserver/server/slgserver/model"
 )
@@ -26,7 +25,6 @@ import (
 type PayNotifyController struct{}
 
 func (self PayNotifyController) RegisterRoutes(g *echo.Group) {
-	g.Use(middleware.Cors())
 	// httpserver 进程独立部署：初始化分表 ServerId（钱包/计数器表按服分表）
 	model.ServerId = config.File.MustInt("logic", "server_id", 1)
 	g.POST("/pay/notify/:channel", self.notify)

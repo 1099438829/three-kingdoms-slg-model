@@ -6,11 +6,11 @@
  * 自由行军：点击目标→部队沿直线连续移动→采集/战斗/返回；行军线流动箭头
  * 战斗：兵种克制（骑兵>步兵>弓兵>骑兵；攻城车克城+30%）、真实战损入医院（兵营治疗/自动恢复）
  */
-import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, Mask, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
+import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, Mask, EditBox, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
 import Rok3D from './Rok3D';
 import DramaPlayer from './DramaPlayer';
 import LoadingView from './LoadingView';
-import { UiKit, UITheme, viewSize, safeBounds, safeInsets } from './UiKit';
+import { UiKit, UITheme, viewSize, safeBounds, safeInsets, installAdaptiveResolution } from './UiKit';
 import { ExtArmyProxy, ArmyCommand, ServerArmy, armyErrorMessage } from './ExtArmyProxy';
 import ExtGeneralProxy, { HeroRankEntry } from './ExtGeneralProxy';
 import ExtModule from './ExtModule';
@@ -20,6 +20,7 @@ import ExtMapCommand from './ExtMapCommand';
 import { ServerSession } from '../network/ServerSession';
 import { extPayload } from './ExtPush';
 import { GameSettings } from './GameSettings';
+import Lifecycle from './Lifecycle';
 import { EventMgr } from '../utils/EventMgr';
 const { ccclass } = _decorator;
 
@@ -213,6 +214,11 @@ export default class RokMain extends Component {
     CHAT_UNLOCK_HALL_LV = 4;
 
     onLoad() {
+        // Apply the responsive design policy before any HUD or video layout is
+        // built. Native builds do not necessarily expose window, so keep all
+        // runtime globals behind a guarded local reference.
+        installAdaptiveResolution();
+        const runtimeWindow: any = typeof window !== 'undefined' ? window : {};
         try { if (profiler && (profiler as any).hideStats) (profiler as any).hideStats(); } catch (e) {}
         EventMgr.on('ext.army.updated', this.onServerArmyPush, this);
         EventMgr.on('ext.warReport.updated', this.onServerWarPush, this);
@@ -257,8 +263,8 @@ export default class RokMain extends Component {
             this.ensureDailyReset();
             // 登录/建角流程可在创建后写入 window.__SERVER_ARMY_ID__ 与 __SERVER_CITY_ID__。
             // 未提供时维持离线演示，避免预览环境因未登录而弹出网络错误。
-            const serverArmyId = Number((window as any).__SERVER_ARMY_ID__ || 0);
-            const serverCityId = Number((window as any).__SERVER_CITY_ID__ || 0);
+            const serverArmyId = Number(runtimeWindow.__SERVER_ARMY_ID__ || 0);
+            const serverCityId = Number(runtimeWindow.__SERVER_CITY_ID__ || 0);
             if (serverArmyId > 0) this.enableServerArmy(serverArmyId, serverCityId);
             // 聊天默认关闭：城堡达到4级才解锁；先按本地城级判断，联机后再由服务端校正
             this.refreshChatUnlock();
@@ -268,7 +274,7 @@ export default class RokMain extends Component {
             this.schedule(this.refreshQueue, 1);
             this.log('欢迎来到维度觉醒。点击资源点采集，点击野蛮人攻击。');
             this.node.on(Node.EventType.MOUSE_WHEEL, this.onMouseWheel, this);
-            (window as any).__ROK__ = this;
+            runtimeWindow.__ROK__ = this;
             // 若扩展配置已就绪（ext.ready 早于本阶段触发），补一次联机引导
             if (ExtModule.ready) this.bootstrapServer();
             // 首次进入首页的引导页（仅首次，记住标记）
@@ -1557,6 +1563,7 @@ export default class RokMain extends Component {
         const sideBtns: [string, string, Function][] = [
             ['btn_bag', '背包', () => this.openModule('bag')],
             ['icon_trophy', '商店', () => this.openShopView()],
+            ['btn_activity', '服务', () => Lifecycle.open()],
             ['btn_activity', '活动', () => this.openModule('activity')],
             ['btn_alliance', '联盟', () => this.openModule('alliance')],
             ['btn_task', '任务', () => this.openModule('task')],
@@ -4007,15 +4014,20 @@ export default class RokMain extends Component {
         const inputY = listY - listH / 2 - 34;
         const input = this.mk('ChatInput', panel, -84, inputY, rowW - 200, 52);
         this.rect(input, UITheme.color.panelAlt, 255, 10);
-        const il = this.lab(this.mk('IT', input, 12, 0, rowW - 224, 44), this.chatInput || '输入聊天内容…', 15, this.chatInput ? UITheme.color.text : UITheme.color.dim);
-        il.horizontalAlign = Label.HorizontalAlign.LEFT;
-        il.overflow = Label.Overflow.SHRINK;
-        // 点击输入：离线演示用快捷候选；联机可接系统键盘（Web 下 prompt）
-        this.btn(input, () => {
-            const t = sys.isBrowser ? window.prompt('输入聊天内容', this.chatInput) : this.chatInput;
-            if (t && t.trim()) { this.chatInput = t.trim(); this.openChatPanel(); }
-        });
-        UiKit.mkButton(panel, 'Send', rowW / 2 - 60, inputY, 108, 52, '发送', () => this.sendChat(), UITheme.color.slotActive);
+        // EditBox works with the native Android keyboard as well as Web touch
+        // keyboards; window.prompt is not available on native builds.
+        const edit = input.addComponent(EditBox);
+        edit.string = this.chatInput;
+        edit.placeholder = '输入聊天内容…';
+        edit.inputMode = EditBox.InputMode.SINGLE_LINE;
+        edit.maxLength = 200;
+        edit.node.on(EditBox.EventType.EDITING_DID_ENDED, () => {
+            this.chatInput = edit.string.trim();
+        }, this);
+        UiKit.mkButton(panel, 'Send', rowW / 2 - 60, inputY, 108, 52, '发送', () => {
+            this.chatInput = edit.string.trim();
+            this.sendChat();
+        }, UITheme.color.slotActive);
         // 关闭面板
         const footY = -ph / 2 + 40;
         UiKit.mkButton(panel, 'ChatClose', 0, footY, 200, 50, '返回地图', () => this.closeChatPanel(), UITheme.color.slot);

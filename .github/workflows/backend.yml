@@ -1,0 +1,29 @@
+name: backend
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
+          cache-dependency-path: server/go.sum
+      - name: Test lifecycle and HTTP packages
+        run: go test ./server/lifecycle ./server/httpserver/... ./config ./db ./server/slgserver/logic/mgr
+      - name: Build each server entrypoint independently
+        run: |
+          for entry in httpserver gateserver loginserver chatserver slgserver wstest; do
+            go build -o "/tmp/slg-${entry}" "./main/${entry}.go"
+          done

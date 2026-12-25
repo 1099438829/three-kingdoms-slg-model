@@ -22,7 +22,7 @@ import (
 var MyRouter = &net.Router{}
 
 func Init() {
-	db.TestDB()
+	db.MustTestDB()
 
 	static_conf.Basic.Load()
 	static_conf.MapBuildConf.Load()

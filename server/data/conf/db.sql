@@ -429,3 +429,69 @@ CREATE TABLE IF NOT EXISTS `tb_ext_map_cleared_${SID}` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_region` (`region_id`)
 )ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT '地图区域迷雾清除';
+
+-- Lifecycle HTTP service (account, wallet, mail, chat, orders and audit).
+-- Keep these definitions in sync with server/server/lifecycle/sql_store.go.
+CREATE TABLE IF NOT EXISTS `lifecycle_accounts` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `username` VARCHAR(64) NOT NULL,
+  `nickname` VARCHAR(64) NOT NULL,
+  `password_hash` VARCHAR(256) NOT NULL,
+  `status` TINYINT NOT NULL DEFAULT 0,
+  `created_at` DATETIME(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_lifecycle_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `lifecycle_sessions` (
+  `token_hash` CHAR(64) NOT NULL,
+  `account_id` BIGINT UNSIGNED NOT NULL,
+  `created_at` DATETIME(6) NOT NULL,
+  `expires_at` DATETIME(6) NOT NULL,
+  PRIMARY KEY (`token_hash`),
+  KEY `idx_lifecycle_session_account` (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `lifecycle_players` (
+  `account_id` BIGINT UNSIGNED NOT NULL,
+  `nickname` VARCHAR(64) NOT NULL,
+  `state_json` LONGTEXT NOT NULL,
+  `version` BIGINT NOT NULL DEFAULT 1,
+  `updated_at` DATETIME(6) NOT NULL,
+  PRIMARY KEY (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `lifecycle_chat` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `account_id` BIGINT UNSIGNED NOT NULL,
+  `nickname` VARCHAR(64) NOT NULL,
+  `channel` VARCHAR(16) NOT NULL,
+  `body` VARCHAR(500) NOT NULL,
+  `created_at` DATETIME(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_lifecycle_chat_channel` (`channel`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `lifecycle_orders` (
+  `order_no` VARCHAR(80) NOT NULL,
+  `account_id` BIGINT UNSIGNED NOT NULL,
+  `product_id` VARCHAR(64) NOT NULL,
+  `channel` VARCHAR(24) NOT NULL,
+  `amount_cents` BIGINT NOT NULL,
+  `status` VARCHAR(24) NOT NULL,
+  `provider_ref` VARCHAR(128) NOT NULL DEFAULT '',
+  `payload_json` LONGTEXT,
+  `created_at` DATETIME(6) NOT NULL,
+  `updated_at` DATETIME(6) NOT NULL,
+  PRIMARY KEY (`order_no`),
+  KEY `idx_lifecycle_order_account` (`account_id`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `lifecycle_audit` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `actor` VARCHAR(128) NOT NULL,
+  `action` VARCHAR(80) NOT NULL,
+  `detail` TEXT,
+  `created_at` DATETIME(6) NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

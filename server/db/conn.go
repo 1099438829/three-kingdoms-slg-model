@@ -1,128 +1,120 @@
-
 package db
 
 import (
 	"database/sql"
 	"errors"
 	"fmt"
-	_ "github.com/go-sql-driver/mysql"
 	"os"
+	"regexp"
+
+	_ "github.com/go-sql-driver/mysql"
 	"slgserver/config"
 	"xorm.io/xorm"
-	"xorm.io/xorm/log"
+	xormlog "xorm.io/xorm/log"
 )
 
 var MasterDB *xorm.Engine
-
-var dns string
 
 var (
 	ConnectDBErr = errors.New("connect db error")
 	UseDBErr     = errors.New("use db error")
 )
 
-// TestDB 测试数据库
+var sqlIdentifier = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+
+// TestDB connects to MySQL, creates the configured database when necessary,
+// and initializes the shared xorm engine.  Configuration and connection errors
+// are returned to the caller instead of causing an init-time panic.
+// MustTestDB preserves the fail-fast behavior of the legacy network services.
+// New HTTP startup code uses TestDB directly so it can choose memory storage
+// only when MySQL was not configured.
+func MustTestDB() {
+	if err := TestDB(); err != nil {
+		panic(fmt.Sprintf("database initialization failed: %v", err))
+	}
+}
+
 func TestDB() error {
 	mysqlConfig, err := config.File.GetSection("mysql")
 	if err != nil {
-		fmt.Println("get mysql config error:", err)
-		panic(err)
+		return err
 	}
-
-	tmpDns := fmt.Sprintf("%s:%s@tcp(%s:%s)/?charset=%s&parseTime=True&loc=Local",
-		mysqlConfig["user"],
-		mysqlConfig["password"],
-		mysqlConfig["host"],
-		mysqlConfig["port"],
-		mysqlConfig["charset"])
-	egnine, err := xorm.NewEngine("mysql", tmpDns)
+	dbname := mysqlConfig["dbname"]
+	charset := mysqlConfig["charset"]
+	if !sqlIdentifier.MatchString(dbname) || !sqlIdentifier.MatchString(charset) {
+		return fmt.Errorf("invalid mysql database name or charset")
+	}
+	tmpDSN := fmt.Sprintf("%s:%s@tcp(%s:%s)/?charset=%s&parseTime=True&loc=Local",
+		mysqlConfig["user"], mysqlConfig["password"], mysqlConfig["host"], mysqlConfig["port"], charset)
+	engine, err := xorm.NewEngine("mysql", tmpDSN)
 	if err != nil {
-		fmt.Println("new engine error:", err)
-		panic(err)
+		return err
 	}
-	defer egnine.Close()
-
-	// 测试数据库连接是否 OK
-	if err = egnine.Ping(); err != nil {
-		fmt.Println("ping db error:", err)
+	defer engine.Close()
+	if err = engine.Ping(); err != nil {
 		return ConnectDBErr
 	}
-
-	_, err = egnine.Exec("use " + mysqlConfig["dbname"])
-	if err != nil {
-		fmt.Println("use db error:", err)
-		_, err = egnine.Exec("CREATE DATABASE " + mysqlConfig["dbname"] + " DEFAULT CHARACTER SET " + mysqlConfig["charset"])
-		if err != nil {
-			fmt.Println("create database error:", err)
-
+	if _, err = engine.Exec("USE `" + dbname + "`"); err != nil {
+		if _, err = engine.Exec("CREATE DATABASE `" + dbname + "` DEFAULT CHARACTER SET `" + charset + "`"); err != nil {
 			return UseDBErr
 		}
-
-		fmt.Println("create database successfully!")
+		if _, err = engine.Exec("USE `" + dbname + "`"); err != nil {
+			return UseDBErr
+		}
 	}
-
-	// 初始化 MasterDB
 	return Init()
 }
 
 func Init() error {
 	mysqlConfig, err := config.File.GetSection("mysql")
 	if err != nil {
-		fmt.Println("get mysql config error:", err)
 		return err
 	}
-
-
-	// 启动时就打开数据库连接
-	if err = initEngine(mysqlConfig); err != nil {
-		fmt.Println("mysql is not open:", err)
-		return err
-	}
-
-	return nil
+	return initEngine(mysqlConfig)
 }
 
-func fillDns(mysqlConfig map[string]string) string {
+func fillDsn(mysqlConfig map[string]string) string {
 	return fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=%s&parseTime=True&loc=Local",
-		mysqlConfig["user"],
-		mysqlConfig["password"],
-		mysqlConfig["host"],
-		mysqlConfig["port"],
-		mysqlConfig["dbname"],
-		mysqlConfig["charset"])
+		mysqlConfig["user"], mysqlConfig["password"], mysqlConfig["host"], mysqlConfig["port"],
+		mysqlConfig["dbname"], mysqlConfig["charset"])
 }
+
+// fillDns is kept for compatibility with older callers in this repository.
+func fillDns(mysqlConfig map[string]string) string { return fillDsn(mysqlConfig) }
 
 func initEngine(mysqlConfig map[string]string) error {
-
-	var err error
-	dns := fillDns(mysqlConfig)
-
-	MasterDB, err = xorm.NewEngine("mysql", dns)
+	if !sqlIdentifier.MatchString(mysqlConfig["dbname"]) || !sqlIdentifier.MatchString(mysqlConfig["charset"]) {
+		return fmt.Errorf("invalid mysql database name or charset")
+	}
+	engine, err := xorm.NewEngine("mysql", fillDsn(mysqlConfig))
 	if err != nil {
 		return err
 	}
-
 	maxIdle := config.File.MustInt("mysql", "max_idle", 2)
 	maxConn := config.File.MustInt("mysql", "max_conn", 10)
-
-	MasterDB.SetMaxIdleConns(maxIdle)
-	MasterDB.SetMaxOpenConns(maxConn)
+	engine.SetMaxIdleConns(maxIdle)
+	engine.SetMaxOpenConns(maxConn)
 
 	showSQL := config.File.MustBool("xorm", "show_sql", false)
 	logLevel := config.File.MustInt("xorm", "log_level", 1)
 	logFile := config.File.MustValue("xorm", "log_file", "")
-
-	if logFile != ""{
-		f, _ := os.Create(logFile)
-		MasterDB.SetLogger(log.NewSimpleLogger(f))
+	if logFile != "" {
+		file, err := os.OpenFile(logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+		if err != nil {
+			engine.Close()
+			return err
+		}
+		engine.SetLogger(xormlog.NewSimpleLogger(file))
 	}
-
-	MasterDB.SetLogLevel(log.LogLevel(logLevel))
-	MasterDB.ShowSQL(showSQL)
-
+	engine.SetLogLevel(xormlog.LogLevel(logLevel))
+	engine.ShowSQL(showSQL)
+	MasterDB = engine
 	return nil
 }
 
 func StdMasterDB() *sql.DB {
+	if MasterDB == nil {
+		return nil
+	}
 	return MasterDB.DB().DB
 }
