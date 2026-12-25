@@ -8,12 +8,13 @@ import LifecycleAPI, {
     LifecycleStats,
 } from '../network/LifecycleClient';
 import { autoFitPanel, ModalHandle, UiKit, UITheme } from './UiKit';
+import { GameConfig } from '../config/GameConfig';
 
-export type LifecycleTab = 'shop' | 'points' | 'mail' | 'chat' | 'account' | 'gm' | 'checkout';
+export type LifecycleTab = 'shop' | 'points' | 'mail' | 'chat' | 'account' | 'gm' | 'checkout' | 'settings';
 
 const TABS: Array<[LifecycleTab, string]> = [
     ['shop', '商城'], ['points', '积分'], ['mail', '邮件'],
-    ['chat', '聊天'], ['account', '账号'], ['gm', 'GM'],
+    ['chat', '聊天'], ['account', '账号'], ['gm', 'GM'], ['settings', '服务'],
 ];
 
 const REWARD_NAMES: Record<string, string> = {
@@ -121,14 +122,14 @@ export default class Lifecycle {
         if (!this.handle || !this.tabBar || !this.body) return;
         this.tabBar.removeAllChildren();
         this.body.removeAllChildren();
-        const tabW = 104;
+        const tabW = 660 / TABS.length;
         TABS.forEach(([id, name], index) => {
             const x = (index - (TABS.length - 1) / 2) * tabW;
             this.button(this.tabBar!, name, x, 0, tabW - 6, 46,
                 () => { this.tab = id; this.checkout = null; this.message = ''; this.render(); this.refresh(); },
                 this.tab === id ? UITheme.color.slotActive : UITheme.color.slot);
         });
-        if (!LifecycleAPI.authenticated && this.tab !== 'gm' && this.tab !== 'checkout') {
+        if (!LifecycleAPI.authenticated && this.tab !== 'gm' && this.tab !== 'checkout' && this.tab !== 'settings') {
             this.renderLogin();
             return;
         }
@@ -139,6 +140,7 @@ export default class Lifecycle {
             case 'account': this.renderAccount(); break;
             case 'gm': this.renderGM(); break;
             case 'checkout': this.renderCheckout(); break;
+            case 'settings': this.renderConnectionSettings(); break;
             default: this.renderProducts('gems'); break;
         }
         this.label(this.body, this.busy ? '正在同步服务数据…' : this.message, 0, -365, 620, 34, 14,
@@ -401,6 +403,37 @@ export default class Lifecycle {
             });
         }
         this.label(body, '真实支付由服务端验签并幂等发货；请勿在客户端篡改金额。', 0, -145, 610, 54, 13, UITheme.color.dim);
+    }
+
+    private renderConnectionSettings(): void {
+        const body = this.body!;
+        this.label(body, '服务连接', 0, 325, 600, 42, 25, UITheme.color.gold);
+        this.label(body, '地址仅保存在本设备；Web 未配置时使用当前页面同源。', 0, 270, 620, 34, 13, UITheme.color.sub);
+        this.label(body, 'HTTP API origin', -290, 215, 580, 26, 14, UITheme.color.text, Label.HorizontalAlign.LEFT);
+        const web = this.edit(body, 'https://api.example.com', 0, 165, 570, 48);
+        web.string = GameConfig.resolveWebUrl();
+        this.label(body, 'Legacy WebSocket URL（留空则离线演示）', -290, 105, 580, 26, 14, UITheme.color.text, Label.HorizontalAlign.LEFT);
+        const server = this.edit(body, 'wss://game.example.com/ws', 0, 55, 570, 48);
+        server.string = GameConfig.resolveServerUrl();
+        this.label(body, '支付返回页 origin', -290, -5, 580, 26, 14, UITheme.color.text, Label.HorizontalAlign.LEFT);
+        const app = this.edit(body, 'https://game.example.com', 0, -55, 570, 48);
+        app.string = GameConfig.resolveAppUrl();
+        this.button(body, '保存连接配置', 0, -145, 260, 48, () => {
+            if (!GameConfig.setConnectionSettings(server.string.trim(), web.string.trim(), app.string.trim())) {
+                this.message = '错误：请使用有效的 http(s) 或 ws(s) 地址';
+                this.render();
+                return;
+            }
+            this.message = '连接配置已保存，无需重新打包';
+            this.render();
+        }, UITheme.color.green);
+        this.button(body, '清除自定义地址', 0, -215, 240, 42, () => {
+            GameConfig.setConnectionSettings('', '', '');
+            this.message = '已恢复默认连接方式';
+            this.render();
+        }, UITheme.color.slot);
+        this.label(body, 'Android 必须填写可访问的 HTTP API origin；支付返回地址应指向可打开游戏页面的公开 origin。\n不要在这里填写数据库密码、Stripe 密钥或 GM 令牌。',
+            0, -305, 620, 76, 12, UITheme.color.dim);
     }
 
     private renderGM(): void {

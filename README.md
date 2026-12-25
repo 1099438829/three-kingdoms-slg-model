@@ -37,7 +37,7 @@ window.__WEB_URL__ = 'https://api.example.com';     // lifecycle HTTP API origin
 window.__APP_URL__ = 'https://game.example.com';    // 支付返回页 origin
 ```
 
-HTTP 客户端默认请求同源 `/api/v1`。Web 预览需要把 `/api/v1` 反向代理到 Go HTTP 服务；不要在浏览器代码中写死 `127.0.0.1` 或 `localhost`。Android 可在启动脚本或构建注入上述全局变量。
+HTTP 客户端默认请求同源 `/api/v1`。Web 预览需要把 `/api/v1` 反向代理到 Go HTTP 服务；不要在浏览器代码中写死 `127.0.0.1` 或 `localhost`。Android 可在启动脚本或构建注入上述全局变量，也可在“服务 → 服务”面板中保存 API、WebSocket 和支付返回地址，无需重新打包。原生端未填写 API 地址时不会猜测一个回环地址，离线演示仍可使用。
 
 ## 后端
 
