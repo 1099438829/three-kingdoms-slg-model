@@ -2,7 +2,9 @@ import { sys } from 'cc';
 import { GameConfig } from '../config/GameConfig';
 
 const TOKEN_KEY = 'sanguozhi_lifecycle_token_v1';
-const GM_TOKEN_KEY = 'sanguozhi_lifecycle_gm_token_v1';
+// GM credentials are intentionally session-only. In particular, do not write
+// an administrator token to shared localStorage on a player device.
+const LEGACY_GM_TOKEN_KEY = 'sanguozhi_lifecycle_gm_token_v1';
 
 export interface LifecyclePlayer {
     accountId: number;
@@ -121,7 +123,9 @@ export class LifecycleClient {
     constructor() {
         try {
             this.token = sys.localStorage.getItem(TOKEN_KEY) || '';
-            this.gmToken = sys.localStorage.getItem(GM_TOKEN_KEY) || '';
+            // Remove tokens persisted by older versions; administrator
+            // credentials must not survive a browser/profile cleanup cycle.
+            sys.localStorage.removeItem(LEGACY_GM_TOKEN_KEY);
         } catch (e) { /* storage may be unavailable in private mode */ }
     }
 
@@ -135,10 +139,7 @@ export class LifecycleClient {
 
     public setGMToken(token: string): void {
         this.gmToken = token || '';
-        try {
-            if (this.gmToken) sys.localStorage.setItem(GM_TOKEN_KEY, this.gmToken);
-            else sys.localStorage.removeItem(GM_TOKEN_KEY);
-        } catch (e) { /* ignore */ }
+        try { sys.localStorage.removeItem(LEGACY_GM_TOKEN_KEY); } catch (e) { /* ignore */ }
     }
 
     public get authenticated(): boolean { return !!this.token; }

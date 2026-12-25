@@ -442,9 +442,9 @@ export default class Lifecycle {
         this.label(body, 'GM 后台', -220, 325, 180, 40, 24, UITheme.color.gold, Label.HorizontalAlign.LEFT);
         const token = this.edit(body, 'GM Admin Token（由环境变量分配）', 0, 255, 540, 50, true);
         token.string = LifecycleAPI.gmToken;
-        this.button(body, '保存令牌', 0, 190, 220, 44, () => {
+        this.button(body, '应用令牌', 0, 190, 220, 44, () => {
             LifecycleAPI.setGMToken(token.string.trim());
-            this.message = 'GM 令牌已保存';
+            this.message = 'GM 令牌已应用于当前会话（不持久化）';
             this.render();
             this.refresh();
         }, UITheme.color.slot);

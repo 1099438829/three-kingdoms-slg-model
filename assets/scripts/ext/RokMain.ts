@@ -6,7 +6,7 @@
  * 自由行军：点击目标→部队沿直线连续移动→采集/战斗/返回；行军线流动箭头
  * 战斗：兵种克制（骑兵>步兵>弓兵>骑兵；攻城车克城+30%）、真实战损入医院（兵营治疗/自动恢复）
  */
-import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, Mask, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
+import { _decorator, Component, Node, Label, Sprite, SpriteFrame, UITransform, Size, Vec3, Vec2, v2, v3, Color, Graphics, UIOpacity, Button, Mask, EditBox, resources, tween, EventTouch, director, profiler, view, Camera, Layers, sys } from 'cc';
 import Rok3D from './Rok3D';
 import DramaPlayer from './DramaPlayer';
 import LoadingView from './LoadingView';
@@ -4014,16 +4014,20 @@ export default class RokMain extends Component {
         const inputY = listY - listH / 2 - 34;
         const input = this.mk('ChatInput', panel, -84, inputY, rowW - 200, 52);
         this.rect(input, UITheme.color.panelAlt, 255, 10);
-        const il = this.lab(this.mk('IT', input, 12, 0, rowW - 224, 44), this.chatInput || '输入聊天内容…', 15, this.chatInput ? UITheme.color.text : UITheme.color.dim);
-        il.horizontalAlign = Label.HorizontalAlign.LEFT;
-        il.overflow = Label.Overflow.SHRINK;
-        // 点击输入：离线演示用快捷候选；联机可接系统键盘（Web 下 prompt）
-        this.btn(input, () => {
-            const t = sys.isBrowser && typeof window !== 'undefined' && typeof window.prompt === 'function'
-                ? window.prompt('输入聊天内容', this.chatInput) : this.chatInput;
-            if (t && t.trim()) { this.chatInput = t.trim(); this.openChatPanel(); }
-        });
-        UiKit.mkButton(panel, 'Send', rowW / 2 - 60, inputY, 108, 52, '发送', () => this.sendChat(), UITheme.color.slotActive);
+        // EditBox works with the native Android keyboard as well as Web touch
+        // keyboards; window.prompt is not available on native builds.
+        const edit = input.addComponent(EditBox);
+        edit.string = this.chatInput;
+        edit.placeholder = '输入聊天内容…';
+        edit.inputMode = EditBox.InputMode.SINGLE_LINE;
+        edit.maxLength = 200;
+        edit.node.on(EditBox.EventType.EDITING_DID_ENDED, () => {
+            this.chatInput = edit.string.trim();
+        }, this);
+        UiKit.mkButton(panel, 'Send', rowW / 2 - 60, inputY, 108, 52, '发送', () => {
+            this.chatInput = edit.string.trim();
+            this.sendChat();
+        }, UITheme.color.slotActive);
         // 关闭面板
         const footY = -ph / 2 + 40;
         UiKit.mkButton(panel, 'ChatClose', 0, footY, 200, 50, '返回地图', () => this.closeChatPanel(), UITheme.color.slot);
