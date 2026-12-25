@@ -14,11 +14,14 @@ package mgr
 // ============================================================================
 
 import (
-	"crypto/md5"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/rand"
+	"os"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -42,13 +45,30 @@ type ChannelVerifier interface {
 	Verify(params map[string]string) (tradeNo string, ok bool)
 }
 
-// MockVerifier 联调渠道：HMAC 简化为 md5(orderNo+tradeNo+secret)
+// MockVerifier is available only for explicit local integration tests. It is
+// never enabled by a hardcoded secret or by simply selecting the mock channel.
 type MockVerifier struct{ Secret string }
 
+func mockPaymentConfig() (string, bool) {
+	secret := strings.TrimSpace(os.Getenv("PAYMENT_MOCK_SECRET"))
+	enabled := os.Getenv("PAYMENT_ALLOW_MOCK") == "1" ||
+		strings.EqualFold(os.Getenv("PAYMENT_ALLOW_MOCK"), "true")
+	return secret, enabled && secret != ""
+}
+
+func mockSignature(secret, orderNo, tradeNo string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write([]byte(orderNo + "|" + tradeNo))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 func (v MockVerifier) Verify(p map[string]string) (string, bool) {
-	raw := p["order_no"] + p["trade_no"] + v.Secret
-	sum := md5.Sum([]byte(raw))
-	if hex.EncodeToString(sum[:]) != p["sign"] {
+	if v.Secret == "" || p["order_no"] == "" || p["trade_no"] == "" ||
+		p["amount_fen"] == "" || p["sign"] == "" {
+		return "", false
+	}
+	expected := mockSignature(v.Secret, p["order_no"], p["trade_no"])
+	if !hmac.Equal([]byte(expected), []byte(p["sign"])) {
 		return "", false
 	}
 	return p["trade_no"], true
@@ -77,12 +97,18 @@ func (v AlipayVerifier) Verify(p map[string]string) (string, bool) {
 func verifierOf(channel string) ChannelVerifier {
 	switch channel {
 	case "mock":
-		secret := "mock_secret_change_me"
+		secret, enabled := mockPaymentConfig()
+		if !enabled {
+			return nil
+		}
 		return MockVerifier{Secret: secret}
 	case "wechat":
-		return WechatVerifier{}
+		// The production certificate/decryption verifier is not implemented yet.
+		// Do not create orders which can never be verified or delivered.
+		return nil
 	case "alipay":
-		return AlipayVerifier{}
+		// The production RSA2 verifier is not implemented yet.
+		return nil
 	}
 	return nil
 }
@@ -95,6 +121,14 @@ func (this *payMgr) CreateOrder(rid, serverId int, productId, channel string) (*
 	p := economy.Conf.Product(productId)
 	if p == nil {
 		return nil, errors.New("商品不存在")
+	}
+	mockSecret := ""
+	if channel == "mock" {
+		var enabled bool
+		mockSecret, enabled = mockPaymentConfig()
+		if !enabled {
+			return nil, errors.New("模拟支付未配置或已关闭")
+		}
 	}
 	if verifierOf(channel) == nil {
 		return nil, errors.New("渠道不支持")
@@ -118,12 +152,9 @@ func (this *payMgr) CreateOrder(rid, serverId int, productId, channel string) (*
 
 	params := map[string]string{"order_no": orderNo}
 	if channel == "mock" {
-		// mock 渠道：下发联调用签名（客户端模拟支付成功后回调）
 		tradeNo := "MOCK_" + orderNo
-		raw := orderNo + tradeNo + "mock_secret_change_me"
-		sum := md5.Sum([]byte(raw))
 		params["trade_no"] = tradeNo
-		params["sign"] = hex.EncodeToString(sum[:])
+		params["sign"] = mockSignature(mockSecret, orderNo, tradeNo)
 	}
 	// wechat/alipay: 此处调用渠道统一下单API，返回 prepay_id/payInfo（上线前实现）
 
@@ -162,8 +193,8 @@ func (this *payMgr) HandleNotify(channel string, params map[string]string) (stri
 		return orderNo, false
 	}
 
-	// 金额校验（防低价篡改回调）
-	if params["amount_fen"] != "" && params["amount_fen"] != fmt.Sprintf("%d", o.AmountFen) {
+	// 金额校验（防低价篡改或缺少金额的回调）
+	if params["amount_fen"] == "" || params["amount_fen"] != fmt.Sprintf("%d", o.AmountFen) {
 		log.DefaultLog.Warn("pay notify amount mismatch", zap.String("order", orderNo))
 		return orderNo, false
 	}

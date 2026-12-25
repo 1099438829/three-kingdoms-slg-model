@@ -19,8 +19,9 @@ jobs:
         with:
           go-version: '1.22.x'
           cache: true
+          cache-dependency-path: server/go.sum
       - name: Test lifecycle and HTTP packages
-        run: go test ./server/lifecycle ./server/httpserver/... ./config ./db
+        run: go test ./server/lifecycle ./server/httpserver/... ./config ./db ./server/slgserver/logic/mgr
       - name: Build each server entrypoint independently
         run: |
           for entry in httpserver gateserver loginserver chatserver slgserver wstest; do
